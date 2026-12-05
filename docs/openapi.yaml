@@ -1,42 +1,260 @@
 openapi: 3.1.0
 info:
   title: Boardgame Advisor API
-  version: 0.1.0
-  description: >
-    Initial API contract scaffold. Agree on request and response schemas as a
-    team before implementing endpoints.
+  version: 0.2.0
+  description: Catalog, hard-filtered recommendations, and evidence-safe rules Q&A.
 servers:
   - url: http://localhost:3000
     description: Local development
-paths: 
-  /api/games:
+paths:
+  /api/health:
     get:
-      sumary: List avalaible boardgames
+      summary: Check API health
       responses:
         '200':
-         description: A list of boardgames
-         content:
-           application/json:
-             schema:
-               type: array
-               items:
-                 $ref: '#/components/schemas/Game'
-
+          description: The API is healthy.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, uptime, timestamp]
+                properties:
+                  status:
+                    type: string
+                    const: ok
+                  uptime:
+                    type: integer
+                  timestamp:
+                    type: string
+                    format: date-time
+  /api/games:
+    get:
+      summary: List games with optional hard filters
+      parameters:
+        - in: query
+          name: players
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 20
+        - in: query
+          name: maxDuration
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1440
+        - in: query
+          name: genre
+          schema:
+            type: string
+        - in: query
+          name: maxWeight
+          schema:
+            type: number
+            minimum: 1
+            maximum: 5
+      responses:
+        '200':
+          description: Catalog matches.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Game'
+                  total:
+                    type: integer
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /api/recommend:
+    post:
+      summary: Recommend catalog games from structured or natural-language preferences
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                prompt:
+                  type: string
+                  maxLength: 1000
+                  description: Sent to OpenAI only when privacyConsent is true.
+                privacyConsent:
+                  type: boolean
+                  const: true
+                  description: Required to process a natural-language prompt.
+                preferences:
+                  $ref: '#/components/schemas/Preferences'
+                limit:
+                  type: integer
+                  minimum: 1
+                  maximum: 5
+                  default: 5
+              anyOf:
+                - required: [prompt, privacyConsent]
+                - required: [preferences]
+      responses:
+        '200':
+          description: Matching games. Candidates are always filtered by backend code.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [preferences, items]
+                properties:
+                  preferences:
+                    $ref: '#/components/schemas/Preferences'
+                  items:
+                    type: array
+                    maxItems: 5
+                    items:
+                      allOf:
+                        - $ref: '#/components/schemas/Game'
+                        - type: object
+                          required: [reason]
+                          properties:
+                            reason:
+                              type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '503':
+          description: OpenAI is not configured for natural-language requests.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: The recommendation provider is unavailable or returned invalid data.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: The client has exceeded the recommendation request limit.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/rules/ask:
+    post:
+      summary: Ask a rules question; abstains when no licensed source documents are installed
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [gameId, question]
+              properties:
+                gameId:
+                  type: string
+                question:
+                  type: string
+                  maxLength: 1000
+      responses:
+        '200':
+          description: Grounded answer or an explicit abstention.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [found, answer, citations]
+                properties:
+                  found:
+                    type: boolean
+                  answer:
+                    type: string
+                  citations:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Citation'
+        '400':
+          $ref: '#/components/responses/BadRequest'
 components:
   schemas:
     Game:
       type: object
-      required:
-        - id
-        - name
+      required: [id, name, minPlayers, maxPlayers, minPlayTime, maxPlayTime, weight, genres, description, sourceUrl]
       properties:
         id:
           type: string
-        name: 
+        name:
           type: string
         minPlayers:
           type: integer
         maxPlayers:
           type: integer
-        duration:
+        minPlayTime:
           type: integer
+          description: Minimum play time in minutes.
+        maxPlayTime:
+          type: integer
+          description: Maximum play time in minutes.
+        weight:
+          type: number
+          minimum: 1
+          maximum: 5
+        genres:
+          type: array
+          items:
+            type: string
+        description:
+          type: string
+        sourceUrl:
+          type: string
+          format: uri
+    Preferences:
+      type: object
+      properties:
+        players:
+          type: integer
+          minimum: 1
+          maximum: 20
+        maxDuration:
+          type: integer
+          minimum: 1
+          maximum: 1440
+        genres:
+          type: array
+          maxItems: 8
+          items:
+            type: string
+        maxWeight:
+          type: number
+          minimum: 1
+          maximum: 5
+    Citation:
+      type: object
+      required: [source, section]
+      properties:
+        source:
+          type: string
+        section:
+          type: string
+        page:
+          type: integer
+          minimum: 1
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+  responses:
+    BadRequest:
+      description: Invalid request.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'

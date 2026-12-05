@@ -1,256 +1,153 @@
 # Boardgame Advisor
 
-Website gợi ý boardgame và hướng dẫn luật chơi, tích hợp LLM. Đồ án môn học thực hiện với sự hỗ trợ của AI agent (GitHub Copilot và các công cụ AI miễn phí).
+Boardgame Advisor helps a group find a game that fits its players, time, and
+preferred complexity. This repository now contains a runnable MVP for catalog
+browsing, hard-filtered recommendations, and evidence-safe rules Q&A.
 
-> **Trạng thái:** đang phát triển. Các lệnh và cấu trúc thư mục bên dưới là thiết kế dự kiến, hãy chỉnh lại cho khớp với repo khi code đã ổn định.
+> **Scope status:** The original project proposal also describes accounts,
+> history, licensed rules ingestion/RAG, admin tools, and 40–60 catalog entries.
+> Those features are not present yet. No user/account data or rules corpus is
+> fabricated; the shipped catalog is intentionally empty until sourced records
+> are added to `data/games.csv`.
 
-## Mục lục
+## What works
 
-- [Giới thiệu](#giới-thiệu)
-- [Tính năng](#tính-năng)
-- [Công nghệ](#công-nghệ)
-- [Kiến trúc và cách thiết kế phần AI](#kiến-trúc-và-cách-thiết-kế-phần-ai)
-- [Cài đặt và chạy](#cài-đặt-và-chạy)
-- [Cấu trúc thư mục](#cấu-trúc-thư-mục)
-- [API](#api)
-- [Đánh giá chất lượng AI](#đánh-giá-chất-lượng-ai)
-- [Dữ liệu và bản quyền](#dữ-liệu-và-bản-quyền)
-- [Quy trình làm việc nhóm](#quy-trình-làm-việc-nhóm)
-- [Sử dụng AI agent trong dự án](#sử-dụng-ai-agent-trong-dự-án)
-- [Thành viên](#thành-viên)
-- [Hướng phát triển](#hướng-phát-triển)
+- React + TypeScript web application with responsive catalog filters and
+  natural-language recommendation form.
+- Express + TypeScript API with `GET /api/games`, `POST /api/recommend`,
+  `POST /api/rules/ask`, and `GET /api/health`.
+- Recommendation constraints are applied in backend code. OpenAI may translate
+  a prompt into filters, but it cannot select a game outside the catalog.
+- Natural-language prompts are sent to OpenAI only after explicit user consent.
+  Prompts are not persisted by this application; the UI warns users not to
+  include personal information.
+- Rules questions explicitly abstain until licensed source documents and
+  retrieval are installed.
+- Docker production build and GitHub Actions checks for both applications.
 
-## Giới thiệu
+## Requirements
 
-Người chơi boardgame thường gặp hai vấn đề: không biết tối nay nên chơi game nào, và hay tranh cãi về luật khi đang chơi. Dự án giải quyết cả hai:
+- Node.js 22 (Node.js 20+ is supported by the backend package).
+- npm.
+- Docker Engine + Compose plugin for the containerized production run.
+- Optional OpenAI API key for natural-language preference parsing. Structured
+  filters and catalog browsing do not require a key.
 
-1. **Gợi ý game:** nhập một câu như "4 người, khoảng 1 tiếng, có người mới, thích hợp tác", hệ thống gợi ý vài game phù hợp kèm lý do.
-2. **Hướng dẫn và hỏi đáp luật:** học luật nhanh, xem cách bày bàn theo số người chơi, và hỏi luật bằng câu tự nhiên. Mọi câu trả lời đều **trích dẫn trang** trong tài liệu luật; nếu tài liệu không có thông tin thì hệ thống nói rõ là không tìm thấy thay vì đoán.
+## Development
 
-Người dùng có thể dùng ngay mà không cần đăng nhập. Nếu đăng nhập, lịch sử game đã chơi được lưu lại để gợi ý hợp gu hơn.
+In PowerShell, open two terminals from the repository root.
 
-## Tính năng
-
-**Gợi ý game**
-- Bộ lọc theo số người, thời lượng, độ tuổi, độ khó, thể loại.
-- Gợi ý bằng chat ngôn ngữ tự nhiên, có giải thích lý do.
-- Loại trừ game đã chơi, đã sở hữu hoặc không thích; ưu tiên theo sở thích tích lũy từ lịch sử.
-
-**Học và hỏi đáp luật**
-- Tóm tắt "học luật trong 5 phút" và checklist bày bàn theo số người.
-- Hỏi đáp luật bằng RAG, có trích dẫn trang và đoạn gốc.
-- Nút "Báo sai" để quản trị viên duyệt và bổ sung errata.
-
-**Tài khoản (tùy chọn)**
-- Đăng nhập bằng email hoặc Google.
-- Đánh dấu game: đã chơi, đang sở hữu, muốn thử, không thích; chấm sao, ghi chú.
-- Khách có thể đánh dấu trước, dữ liệu được gộp vào tài khoản khi đăng nhập.
-- Hỏi đáp về lịch sử ("Tháng trước mình chơi game nào?") qua function calling.
-- Xuất và xóa toàn bộ dữ liệu cá nhân.
-
-**Quản trị**
-- Nhập game, tải tài liệu luật, duyệt báo sai, xem thống kê câu hỏi.
-
-## Công nghệ
-
-| Lớp | Công nghệ |
-|---|---|
-| Frontend | React, Vite, TypeScript, Tailwind CSS, PWA |
-| Backend | Node.js, Express, TypeScript, Zod |
-| Cơ sở dữ liệu | PostgreSQL + pgvector |
-| AI | LLM gọi qua API từ backend, embedding, tìm kiếm lai (từ khóa + vector) |
-| Kiểm thử | Vitest, Playwright |
-| Hạ tầng | Docker Compose (môi trường cục bộ), GitHub Actions (CI) |
-
-## Kiến trúc và cách thiết kế phần AI
-
-```
-Trình duyệt (PWA)
-      │
-      ▼
- Backend (Express) ── Postgres + pgvector
-      │
-      ▼
-   LLM API
+```powershell
+# Terminal 1
+Copy-Item backend/.env.example backend/.env
+Set-Location backend
+npm ci
+npm run dev
 ```
 
-Nguyên tắc xuyên suốt: **LLM không tự nghĩ ra dữ liệu**. Code luôn quyết định LLM được phép nhìn thấy và chọn gì.
-
-**Luồng gợi ý game**
-1. LLM chuyển câu của người dùng thành JSON điều kiện theo schema cố định.
-2. SQL lọc cứng theo số người, thời gian, độ khó.
-3. Loại game đã chơi hoặc không thích, xếp hạng bằng vector theo hồ sơ sở thích.
-4. LLM chỉ được chọn tối đa 5 game **trong danh sách ứng viên** và viết lý do.
-5. Code kiểm tra lại: game được nhắc phải thuộc danh sách; game được dẫn làm lý do phải có thật trong lịch sử người dùng.
-
-**Luồng hỏi đáp luật (RAG)**
-1. Tài liệu luật được chia theo mục và trang, tạo embedding, lưu kèm metadata.
-2. Câu hỏi → tìm khoảng 5 đoạn gần nhất (từ khóa + vector).
-3. LLM chỉ được trả lời dựa trên các đoạn này, bắt buộc trích dẫn trang; không đủ thông tin thì trả về `found: false`.
-4. FAQ và errata do quản trị viên duyệt được ưu tiên hơn sách luật gốc.
-
-**Hỏi đáp lịch sử**
-- Chỉ qua các hàm cố định (`get_played_games`, `get_top_rated`, `get_last_played`...).
-- `user_id` lấy từ phiên đăng nhập ở backend, không bao giờ do client hay LLM truyền vào.
-- LLM không sinh SQL.
-
-## Cài đặt và chạy
-
-### Yêu cầu
-
-- Node.js 20 trở lên
-- Docker và Docker Compose
-- API key của một nhà cung cấp LLM (có thể dùng gói miễn phí để phát triển)
-
-### Các bước
-
-```bash
-# 1. Lấy mã nguồn
-git clone https://github.com/anonymosol/CDTT2.git
-cd CDTT2
-
-# 2. Tạo file môi trường
-cp backend/.env.example backend/.env
-# Mở .env và điền các giá trị (xem bảng bên dưới)
-
-# 3. Chạy cơ sở dữ liệu
-docker compose up -d db
-
-# 4. Backend
-cd backend
-npm install
-npm run migrate      # tạo bảng
-npm run seed         # nạp dữ liệu game mẫu
-npm run dev          # http://localhost:3000
-
-# 5. Frontend (mở terminal khác)
-cd frontend
-npm install
-npm run dev          # http://localhost:5173
+```powershell
+# Terminal 2
+Set-Location frontend
+npm ci
+npm run dev
 ```
 
-### Biến môi trường
+The web app is at `http://localhost:5173`; the API is at
+`http://localhost:3000`. Vite proxies `/api` requests to the backend. Set
+`OPENAI_API_KEY` in `backend/.env` to enable natural-language recommendations.
+The user must also consent in the UI before their prompt is sent to OpenAI. Do
+not put provider keys in frontend configuration.
 
-| Biến | Ý nghĩa |
-|---|---|
-| `DATABASE_URL` | Chuỗi kết nối PostgreSQL |
-| `SESSION_SECRET` | Chuỗi bí mật để ký phiên đăng nhập |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Đăng nhập Google (tùy chọn) |
-| `LLM_API_KEY` | Khóa API của LLM, **chỉ đặt ở backend** |
-| `LLM_MODEL` | Tên model dùng cho gợi ý và hỏi đáp |
-| `EMBEDDING_MODEL` | Tên model tạo embedding |
-| `FRONTEND_ORIGIN` | Địa chỉ frontend để cấu hình CORS |
+### Catalog data
 
-> **Bảo mật:** không commit file `.env`. Khóa API không được xuất hiện trong mã frontend hay trong lịch sử Git.
+Add one CSV row per game to `data/games.csv`. Columns:
 
-### Kiểm thử
+`id,name,players_min,players_max,play_time_min,play_time_max,weight,genres,description,source_url`
 
-```bash
-cd backend && npm test          # test backend
-cd frontend && npm test         # test frontend
-npm run eval                    # chạy bộ đánh giá AI (ở thư mục gốc)
+Use `|` between multiple genres. Every row must have a valid source URL; record
+the source and permission/license basis in `data/LICENSES.md`. Do not add
+commercial rules text or images without permission. The API validates imported
+rows and fails explicitly if metadata is malformed.
+
+## Tests and builds
+
+```powershell
+Push-Location backend
+npm ci
+npm test
+npm run typecheck
+npm run lint
+npm run build
+npm run eval
+Pop-Location
+
+Push-Location frontend
+npm ci
+npm test
+npm run typecheck
+npm run build
+Pop-Location
 ```
 
-## Cấu trúc thư mục
+To run the compiled backend as production mode locally, build it first, then
+start it with `NODE_ENV=production` and probe `GET /api/health`. The full
+containerized production smoke test is:
 
-```
-boardgame-advisor/
-├── AGENTS.md                  # luật chung cho các AI agent
-├── .github/
-│   ├── copilot-instructions.md
-│   ├── instructions/          # chỉ dẫn theo đường dẫn
-│   ├── prompts/               # prompt mẫu dùng lại
-│   └── workflows/ci.yml
-├── docs/
-│   ├── SPEC.md                # đặc tả tính năng
-│   ├── openapi.yaml           # hợp đồng API
-│   ├── AI_LOG.md              # nhật ký dùng AI
-│   ├── EVAL.md                # phương pháp và kết quả đánh giá
-│   └── report/
-├── backend/
-│   └── src/{routes,controllers,services,repositories,middleware,ai,db}/
-├── frontend/
-│   └── src/{pages,components,api,store,hooks,pwa}/
-├── eval/                      # bộ câu hỏi, persona, script đánh giá
-└── data/                      # metadata game và tài liệu luật được phép dùng
+```powershell
+docker compose up --build -d
+Invoke-RestMethod http://localhost:8080/api/health
+docker compose down
 ```
 
-## API
+Set `OPENAI_API_KEY` in the shell or a root `.env` file before `docker compose`
+if natural-language recommendations are required. The web service is exposed
+at `http://localhost:8080`.
 
-Hợp đồng đầy đủ nằm trong [`docs/openapi.yaml`](docs/openapi.yaml). Các nhóm chính:
+## Configuration
 
-| Nhóm | Endpoint tiêu biểu |
-|---|---|
-| Tài khoản | `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/me` |
-| Kho game | `GET /api/games`, `GET /api/games/:id`, `GET /api/games/:id/learn` |
-| Dữ liệu cá nhân | `GET /api/me/games`, `PUT /api/me/games/:gameId`, `POST /api/me/merge-guest` |
-| AI | `POST /api/recommend`, `POST /api/rules/ask`, `POST /api/chat/history` |
-| Phản hồi và quản trị | `POST /api/feedback`, `GET /api/admin/feedback`, `POST /api/admin/games` |
+| Variable | Used by | Purpose |
+|---|---|---|
+| `NODE_ENV` | Backend | `development`, `test`, or `production` |
+| `PORT` | Backend | API listen port (default `3000`) |
+| `FRONTEND_ORIGIN` | Backend | Allowed browser origin |
+| `OPENAI_API_KEY` | Backend only | Enables prompt-to-filter interpretation |
+| `OPENAI_MODEL` | Backend only | OpenAI chat-completions model |
+| `VITE_API_BASE_URL` | Frontend build | Optional API base URL; defaults to `/api` |
 
-Mọi thay đổi API đi qua pull request sửa `docs/openapi.yaml`.
+## API contract
 
-## Đánh giá chất lượng AI
+`docs/openapi.yaml` is the contract for the currently implemented API. Errors
+use a consistent JSON envelope. `POST /api/recommend` accepts either a natural
+language `prompt` or structured `preferences`; structured preferences work
+without an OpenAI key. All candidates are filtered against catalog facts in
+application code.
 
-Bộ đánh giá nằm trong thư mục `eval/` và chạy lại được bằng một lệnh.
+## Known gaps before the original product scope is complete
 
-| Chỉ số | Ý nghĩa |
-|---|---|
-| Tỷ lệ trả lời luật đúng | Chất lượng tổng thể của hỏi đáp |
-| Tỷ lệ trích dẫn đúng trang | Chống bịa nguồn |
-| Tỷ lệ bịa khi tài liệu không có thông tin | Chỉ số an toàn quan trọng nhất |
-| Hit@5 theo persona | Gợi ý có đưa game phù hợp vào top 5 không |
-| Gợi ý trùng game đã chơi hoặc không thích | Phải bằng 0 |
-| Gợi ý vi phạm điều kiện (số người, thời gian) | Phải gần 0 |
+- User registration/login, consent, profile/history, data export/deletion, and
+  guest merge.
+- Database persistence, migrations, and seed workflow.
+- Licensed rule documents, ingestion/chunking, hybrid retrieval, citations,
+  learning summaries, and setup checklists. Rules Q&A currently returns an
+  explicit `found: false`.
+- Admin review, feedback persistence, and game/document management.
+- A sourced 40–60 game catalog and a substantive AI evaluation dataset.
+- PWA installation/offline behavior.
+- Selection of a source-code license for the repository.
 
-Các thí nghiệm so sánh: có RAG và không RAG, các kích thước đoạn chia khác nhau, các công cụ và model AI khác nhau. Kết quả được ghi trong [`docs/EVAL.md`](docs/EVAL.md).
+The evaluation runner expects reviewed cases in `eval/questions.json`; the
+checked-in dataset is empty and therefore produces no quality score. The gaps
+above need product decisions, licensed/source data, and focused
+implementation before this is described as a complete production product.
+The current Docker deployment is a production-mode application container setup,
+not a claim that those missing business features are implemented.
 
-## Dữ liệu và bản quyền
+## Project layout
 
-Sách luật của nhiều game thương mại có bản quyền, vì vậy repo này **không** chứa nguyên văn luật của game thương mại. Nguồn dữ liệu được dùng:
-
-- Game dân gian hoặc phổ biến công cộng (cờ vua, cờ caro, Tiến lên, Phỏm, Xì dách...).
-- Game do nhóm tự thiết kế.
-- Game có giấy phép mở.
-- Game thương mại: chỉ lưu thông tin dạng dữ kiện (số người, thời lượng, độ khó, thể loại).
-
-Nguồn và giấy phép của từng bộ dữ liệu được ghi trong [`data/LICENSES.md`](data/LICENSES.md).
-
-## Quy trình làm việc nhóm
-
-- Nhánh `main` được bảo vệ; mỗi việc làm trên một nhánh `feature/ten-viec`.
-- Pull request cần ít nhất một người review trước khi merge.
-- Commit theo quy ước: `feat`, `fix`, `docs`, `test`, `chore`.
-- Pull request có mã do AI sinh ra gắn nhãn `ai-assisted` và dẫn tới dòng tương ứng trong `docs/AI_LOG.md`.
-- Mọi thay đổi API đi qua `docs/openapi.yaml`.
-
-## Sử dụng AI agent trong dự án
-
-Dự án thực hiện theo đề tài **"Sử dụng AI agent hỗ trợ xây dựng ứng dụng"**:
-
-- Agent chính: GitHub Copilot (agent mode trong VS Code, Copilot CLI). Công cụ bổ trợ: Cline hoặc OpenCode kết hợp model miễn phí, cùng chat của Claude, ChatGPT, Gemini.
-- Quy tắc cho agent nằm ở `AGENTS.md` và `.github/copilot-instructions.md`.
-- Mọi lần dùng AI cho tính năng quan trọng được ghi trong `docs/AI_LOG.md`: prompt, kết quả, lỗi AI mắc phải, cách phát hiện và sửa, thời gian so với tự làm.
-- Code do AI sinh ra luôn qua test và được một thành viên khác review trước khi merge.
-
-## Thành viên
-
-| Thành viên | Vai trò |
-|---|---|
-| _Họ tên 1_ | Backend Core, trưởng nhóm kỹ thuật |
-| _Họ tên 2_ | Backend AI, đánh giá chất lượng |
-| _Họ tên 3_ | Frontend khám phá, thiết kế |
-| _Họ tên 4_ | Frontend học luật và quản trị, dữ liệu |
-
-Giảng viên hướng dẫn: _điền tên_ — Môn học: _điền tên môn_ — Học kỳ: _điền học kỳ_
-
-## Hướng phát triển
-
-- Lọc cộng tác khi có đủ dữ liệu người dùng.
-- Chế độ nhóm: kết hợp sở thích của nhiều người chơi cùng bàn.
-- Nhật ký ván chơi chi tiết (ngày, số người, thời lượng thực tế).
-- Nhận diện bàn chơi bằng ảnh để hỗ trợ tính điểm.
-- Ứng dụng di động gốc.
-
-## Giấy phép
-
-Chọn một giấy phép phù hợp (ví dụ MIT) và thêm file `LICENSE`. Lưu ý giấy phép này chỉ áp dụng cho mã nguồn, không áp dụng cho nội dung luật chơi của bên thứ ba.
+```text
+backend/       Express API and tests
+frontend/      React + Vite browser application and tests
+data/          Sourced catalog CSV and license/source record
+docs/          Product specification, API contract, and evaluation notes
+eval/          Evaluation fixtures and runner
+```

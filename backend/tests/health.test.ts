@@ -1,6 +1,9 @@
 import { strict as assert } from 'node:assert';
 import { describe, it } from 'vitest';
 import { createApp } from '../src/app';
+import type { Game } from '../src/services/gameCatalog';
+
+const emptyCatalog: Game[] = [];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -11,7 +14,7 @@ async function request(
   path: string,
   options: { headers?: Record<string, string>; body?: string } = {},
 ) {
-  const server = createApp().listen(0);
+  const server = createApp(emptyCatalog).listen(0);
 
   try {
     await new Promise<void>((resolve) => server.once('listening', resolve));
