@@ -1,153 +1,253 @@
 # Boardgame Advisor
 
-Boardgame Advisor helps a group find a game that fits its players, time, and
-preferred complexity. This repository now contains a runnable MVP for catalog
-browsing, hard-filtered recommendations, and evidence-safe rules Q&A.
+Boardgame Advisor is a Vietnamese-language boardgame discovery and rules
+learning project. It contains a React web application, an Express API, game
+metadata and team-written rules documents, and evaluation fixtures.
 
-> **Scope status:** The original project proposal also describes accounts,
-> history, licensed rules ingestion/RAG, admin tools, and 40–60 catalog entries.
-> Those features are not present yet. No user/account data or rules corpus is
-> fabricated; the shipped catalog is intentionally empty until sourced records
-> are added to `data/games.csv`.
+> **Project status:** The frontend is a usable demo that runs with Mock Service
+> Worker (MSW). The backend implements a smaller set of live API endpoints.
+> The frontend's demo account, shelf, recommendations, learning, rules and admin
+> flows are not all backed by production services. See [Integration status](#integration-status)
+> before switching the frontend to live mode.
 
-## What works
+## Repository layout
 
-- React + TypeScript web application with responsive catalog filters and
-  natural-language recommendation form.
-- Express + TypeScript API with `GET /api/games`, `POST /api/recommend`,
-  `POST /api/rules/ask`, and `GET /api/health`.
-- Recommendation constraints are applied in backend code. OpenAI may translate
-  a prompt into filters, but it cannot select a game outside the catalog.
-- Natural-language prompts are sent to OpenAI only after explicit user consent.
-  Prompts are not persisted by this application; the UI warns users not to
-  include personal information.
-- Rules questions explicitly abstain until licensed source documents and
-  retrieval are installed.
-- Docker production build and GitHub Actions checks for both applications.
+```text
+.
+├── backend/                  # Express + TypeScript API
+│   ├── src/
+│   │   ├── config/           # Environment configuration
+│   │   ├── middleware/       # API errors and not-found handling
+│   │   ├── routes/           # Health, games, recommendations, rules
+│   │   ├── services/         # Catalog loading and recommendation logic
+│   │   ├── ai/               # Reserved for AI/RAG implementation
+│   │   └── db/               # Reserved for persistence and migrations
+│   └── tests/                # Backend tests
+├── frontend/                 # React + TypeScript + Vite + Tailwind app
+│   ├── src/
+│   │   ├── app/              # Shared layout
+│   │   ├── api/              # API client, schemas, generated API types
+│   │   ├── components/       # Shared interface components
+│   │   ├── mocks/            # MSW handlers, demo data, local rules search
+│   │   ├── pages/            # Discovery, library, learning, rules, admin, etc.
+│   │   ├── storage/          # Guest shelf storage
+│   │   ├── store/            # Shared frontend state
+│   │   └── pwa/              # PWA update notice
+│   ├── e2e/                  # Playwright browser tests
+│   ├── public/               # PWA assets and mock service worker
+│   └── scripts/              # Artwork and visual-check scripts
+├── data/
+│   ├── games.csv             # 14 boardgame metadata records
+│   ├── rules/                # 10 team-written rules documents
+│   ├── LICENSES.md           # Sources, attribution, and content restrictions
+│   └── README.md             # Data formats and contribution rules
+├── docs/                     # Product spec, API contract, design and reports
+├── eval/                     # 64 rules questions and 20 personas
+├── docker-compose.yml        # Container definitions
+└── AGENTS.md                 # Repository guidance
+```
+
+For detailed frontend setup and workflows, see [frontend/README.md](frontend/README.md).
+Data contribution rules are in [data/README.md](data/README.md).
 
 ## Requirements
 
-- Node.js 22 (Node.js 20+ is supported by the backend package).
-- npm.
-- Docker Engine + Compose plugin for the containerized production run.
-- Optional OpenAI API key for natural-language preference parsing. Structured
-  filters and catalog browsing do not require a key.
+- Node.js 22.12 or later and npm for the frontend.
+- Node.js 20 or later and npm for the backend. Using Node.js 22 for both is
+  recommended.
+- Docker Compose is optional and only needed for the container setup.
+- An OpenAI API key is optional. It is used by the backend only for natural-
+  language preference parsing.
 
-## Development
+## Run locally
 
-In PowerShell, open two terminals from the repository root.
+Start the backend in one PowerShell terminal:
 
 ```powershell
-# Terminal 1
-Copy-Item backend/.env.example backend/.env
 Set-Location backend
 npm ci
+Copy-Item .env.example .env
 npm run dev
 ```
 
+The API listens on `http://localhost:3000`. Browsing the catalog and using
+structured recommendation filters do not require an OpenAI key. To enable
+natural-language recommendations, set `OPENAI_API_KEY` in `backend/.env`.
+Prompts require explicit consent in the API request before being sent to OpenAI.
+Never put provider credentials in a `VITE_*` variable.
+
+Start the frontend in a second terminal:
+
 ```powershell
-# Terminal 2
 Set-Location frontend
 npm ci
 npm run dev
 ```
 
-The web app is at `http://localhost:5173`; the API is at
-`http://localhost:3000`. Vite proxies `/api` requests to the backend. Set
-`OPENAI_API_KEY` in `backend/.env` to enable natural-language recommendations.
-The user must also consent in the UI before their prompt is sent to OpenAI. Do
-not put provider keys in frontend configuration.
+Open `http://127.0.0.1:5173/games`. Development uses MSW demo data by default;
+the frontend can be explored without the backend, a database, or an API key.
+Demo data includes fictional discovery games and simulated account/session
+behavior. Do not enter real credentials or personal information in demo mode.
 
-### Catalog data
+## Frontend modes
 
-Add one CSV row per game to `data/games.csv`. Columns:
+The frontend is in **demo mode** by default during development:
 
-`id,name,players_min,players_max,play_time_min,play_time_max,weight,genres,description,source_url`
+- MSW intercepts API calls and supplies demo responses.
+- Catalog discovery, recommendations, account screens, the shelf, rules
+  learning, teaching, scoring and admin flows can be explored in the UI.
+- Demo recommendations and rules search are local simulations, not live LLM
+  recommendations or a production RAG service.
 
-Use `|` between multiple genres. Every row must have a valid source URL; record
-the source and permission/license basis in `data/LICENSES.md`. Do not add
-commercial rules text or images without permission. The API validates imported
-rows and fails explicitly if metadata is malformed.
+To try the frontend against the backend, create `frontend/.env.local`:
 
-## Tests and builds
+```dotenv
+VITE_API_MODE=live
+VITE_API_BASE_URL=
+```
+
+Restart Vite after changing the environment. **Live integration is incomplete:**
+the frontend API client and `frontend/openapi.discovery.yaml` use some request
+and response shapes that differ from the backend API in `docs/openapi.yaml`.
+Several frontend features also have MSW handlers but no backend endpoint yet.
+The mismatch is described in [Integration status](#integration-status); turning
+off MSW does not make those features production-ready.
+
+## Production and containers
+
+Build and preview the live frontend from `frontend/`:
 
 ```powershell
-Push-Location backend
+npm run build
+npm run preview
+```
+
+The normal build targets live APIs. To preview the simulated experience instead:
+
+```powershell
+npm run build:demo
+npm run preview
+```
+
+The live build includes PWA support. The demo build disables the PWA service
+worker because MSW uses the browser service-worker scope. The service worker
+caches application assets, not API responses or personal data. See
+[frontend/README.md](frontend/README.md) for PWA, troubleshooting, and browser
+test instructions.
+
+The repository also includes Dockerfiles and Compose configuration:
+
+```powershell
+docker compose up --build
+```
+
+Compose exposes the frontend at `http://localhost:8080`. Configure
+`OPENAI_API_KEY` in the environment or a root `.env` file if the backend should
+parse natural-language requests. Treat this as a containerized project setup,
+not a complete production deployment: authentication, persistence, full API
+integration, secrets management, TLS, and operational monitoring still need
+deployment-specific work.
+
+## Configuration
+
+| Variable | Application | Purpose |
+|---|---|---|
+| `NODE_ENV` | Backend | `development`, `test`, or `production` |
+| `PORT` | Backend | API port; defaults to `3000` |
+| `FRONTEND_ORIGIN` | Backend | Allowed browser origin |
+| `OPENAI_API_KEY` | Backend only | Enables natural-language preference parsing |
+| `OPENAI_MODEL` | Backend only | OpenAI chat-completions model |
+| `VITE_API_MODE` | Frontend | `demo` for MSW or `live` for API calls |
+| `VITE_API_BASE_URL` | Frontend | Optional API origin/base URL |
+
+Templates are provided in [backend/.env.example](backend/.env.example) and
+[frontend/.env.example](frontend/.env.example).
+
+## API and implementation status
+
+The current backend routes are:
+
+| Route | Current behavior |
+|---|---|
+| `GET /api/health` | Health check |
+| `GET /api/games` | Loads and filters `data/games.csv` |
+| `POST /api/recommend` | Applies hard catalog filters; can parse a consented natural-language prompt with OpenAI |
+| `POST /api/rules/ask` | Returns `found: false` because backend rules retrieval is not implemented |
+
+See [docs/openapi.yaml](docs/openapi.yaml) for the backend API contract.
+`frontend/openapi.discovery.yaml` is a separate frontend discovery/MSW draft; it
+is not a substitute for the shared backend contract.
+
+### Integration status
+
+- The backend currently returns catalog results as `{ items, total }`; the
+  frontend discovery client expects an array plus pagination headers.
+- The backend recommendation endpoint accepts `prompt` with
+  `privacyConsent: true`, or structured `preferences`. The frontend client
+  currently sends a `query` and `excludedIds`.
+- Frontend mock handlers cover authentication, user shelves, game detail,
+  learning/teaching, feedback and admin operations that are not implemented as
+  backend routes.
+- The backend has no database, account system, session persistence, or licensed
+  rules retrieval pipeline yet.
+
+Align the contracts and implement the missing services before using the live
+frontend as an integrated application. Keep `docs/openapi.yaml` in sync with
+backend behavior and review proposed API changes with the team.
+
+## Data, rules and AI
+
+- `data/games.csv` contains factual metadata with source URLs. Follow
+  `data/README.md` when changing its format, and update `data/LICENSES.md` with
+  source and permission details in the same change.
+- `data/rules/` contains team-written rules material for permitted games. Do not
+  add commercial rulebook text or assets without permission.
+- Frontend rule answers run through local mock search and cite rule sections.
+  Backend `/api/rules/ask` currently abstains rather than inventing answers or
+  citations.
+- The backend OpenAI integration converts a prompt into structured filters;
+  backend code, not the model, filters and ranks catalog candidates.
+- `eval/questions.json` and `eval/personas.json` are versioned evaluation
+  fixtures. See [eval/README.md](eval/README.md) and [docs/EVAL.md](docs/EVAL.md)
+  for their schemas and evaluation status.
+
+## Tests and checks
+
+Run backend checks from `backend/`:
+
+```powershell
 npm ci
 npm test
 npm run typecheck
 npm run lint
 npm run build
-npm run eval
-Pop-Location
-
-Push-Location frontend
-npm ci
-npm test
-npm run typecheck
-npm run build
-Pop-Location
 ```
 
-To run the compiled backend as production mode locally, build it first, then
-start it with `NODE_ENV=production` and probe `GET /api/health`. The full
-containerized production smoke test is:
+Run frontend checks from `frontend/`:
 
 ```powershell
-docker compose up --build -d
-Invoke-RestMethod http://localhost:8080/api/health
-docker compose down
+npm ci
+npm run api:generate
+npm run typecheck
+npm test
+npm run lint
+npx playwright install chromium
+npm run test:e2e
+npm run build
 ```
 
-Set `OPENAI_API_KEY` in the shell or a root `.env` file before `docker compose`
-if natural-language recommendations are required. The web service is exposed
-at `http://localhost:8080`.
+CI runs dependency audits and backend linting, plus type checks, tests, and
+builds for both applications. Frontend lint, Playwright, and visual/PWA checks
+are available locally and documented in
+[docs/FRONTEND_VALIDATION.md](docs/FRONTEND_VALIDATION.md).
 
-## Configuration
+## Project documentation
 
-| Variable | Used by | Purpose |
-|---|---|---|
-| `NODE_ENV` | Backend | `development`, `test`, or `production` |
-| `PORT` | Backend | API listen port (default `3000`) |
-| `FRONTEND_ORIGIN` | Backend | Allowed browser origin |
-| `OPENAI_API_KEY` | Backend only | Enables prompt-to-filter interpretation |
-| `OPENAI_MODEL` | Backend only | OpenAI chat-completions model |
-| `VITE_API_BASE_URL` | Frontend build | Optional API base URL; defaults to `/api` |
-
-## API contract
-
-`docs/openapi.yaml` is the contract for the currently implemented API. Errors
-use a consistent JSON envelope. `POST /api/recommend` accepts either a natural
-language `prompt` or structured `preferences`; structured preferences work
-without an OpenAI key. All candidates are filtered against catalog facts in
-application code.
-
-## Known gaps before the original product scope is complete
-
-- User registration/login, consent, profile/history, data export/deletion, and
-  guest merge.
-- Database persistence, migrations, and seed workflow.
-- Licensed rule documents, ingestion/chunking, hybrid retrieval, citations,
-  learning summaries, and setup checklists. Rules Q&A currently returns an
-  explicit `found: false`.
-- Admin review, feedback persistence, and game/document management.
-- A sourced 40–60 game catalog and a substantive AI evaluation dataset.
-- PWA installation/offline behavior.
-- Selection of a source-code license for the repository.
-
-The evaluation runner expects reviewed cases in `eval/questions.json`; the
-checked-in dataset is empty and therefore produces no quality score. The gaps
-above need product decisions, licensed/source data, and focused
-implementation before this is described as a complete production product.
-The current Docker deployment is a production-mode application container setup,
-not a claim that those missing business features are implemented.
-
-## Project layout
-
-```text
-backend/       Express API and tests
-frontend/      React + Vite browser application and tests
-data/          Sourced catalog CSV and license/source record
-docs/          Product specification, API contract, and evaluation notes
-eval/          Evaluation fixtures and runner
-```
+- [docs/SPEC.md](docs/SPEC.md) — product scope and requirements.
+- [docs/openapi.yaml](docs/openapi.yaml) — current backend API contract.
+- [docs/FRONTEND_GUIDE.md](docs/FRONTEND_GUIDE.md) — frontend implementation walkthrough.
+- [docs/DESIGN.md](docs/DESIGN.md) — UI design system and layout.
+- [docs/FRONTEND_VALIDATION.md](docs/FRONTEND_VALIDATION.md) — recorded frontend checks and their limits.
+- [docs/AI_LOG.md](docs/AI_LOG.md) and [docs/AI_TOOL_COMPARISON.md](docs/AI_TOOL_COMPARISON.md) — AI-assisted work log and comparison status.
+- [docs/report/](docs/report/) — project report material.
+- [docs/testing/](docs/testing/) — user-testing plan.
