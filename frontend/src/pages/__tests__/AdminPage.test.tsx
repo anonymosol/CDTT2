@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import AdminPage from '../AdminPage';
@@ -18,6 +18,24 @@ describe('AdminPage — trang quản trị', () => {
     await user.type(await screen.findByLabelText('Tên game *'), 'Cờ Cá Ngựa Pro');
     await user.click(screen.getByRole('button', { name: 'Thêm game' }));
     expect(await screen.findByText(/id: co-ca-ngua-pro/)).toBeInTheDocument();
+  });
+
+  it('chỉ liệt kê game có thể nạp luật và chấp nhận nạp vào game đó', async () => {
+    const user = userEvent.setup();
+    render(<AdminPage />);
+    await user.click(screen.getByRole('tab', { name: 'Tải tài liệu luật' }));
+    const gameSelect = await screen.findByLabelText('Game *');
+    await screen.findByRole('option', { name: /backgammon/ });
+    expect(within(gameSelect).queryByRole('option', { name: /Đảo Mây/ })).not.toBeInTheDocument();
+
+    await user.selectOptions(gameSelect, 'backgammon');
+    await user.type(
+      screen.getByLabelText(/Nội dung bộ luật/),
+      '## 1. Mục thử nghiệm\nNội dung luật.',
+    );
+    await user.click(screen.getByRole('button', { name: 'Nạp tài liệu' }));
+    expect(await screen.findByText('Đã nạp 1 mục vào bộ luật của "backgammon".')).toBeInTheDocument();
+    expect(within(gameSelect).queryByRole('option', { name: /backgammon/ })).not.toBeInTheDocument();
   });
 
   it('hàng đợi nhận feedback gửi từ trang hỏi đáp và xử lý được', async () => {

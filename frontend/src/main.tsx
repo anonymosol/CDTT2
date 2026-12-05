@@ -1,28 +1,41 @@
-import { StrictMode } from 'react';
-import { createRoot } from 'react-dom/client';
-import { BrowserRouter } from 'react-router-dom';
-import App from './App';
+import React from 'react';
+import ReactDOM from 'react-dom/client';
+import { BrowserRouter } from 'react-router';
+import App, { ErrorBoundary } from './App';
+import { AppProvider } from './store/AppProvider';
+import { isDemo } from './api/models';
 import './index.css';
+import './styles.css';
 
-// Frontend chạy song song với backend bằng dữ liệu giả MSW (khung sườn mục 4).
-// Tắt bằng biến môi trường VITE_USE_MOCKS=false để gọi backend thật.
-// Nếu worker mock lỗi (vd thiếu service worker), app vẫn render và báo lỗi rõ.
-async function enableMocking() {
-  if (import.meta.env.VITE_USE_MOCKS === 'false') return;
-  try {
+async function start() {
+  if (isDemo) {
     const { worker } = await import('./mocks/browser');
-    await worker.start({ onUnhandledRequest: 'bypass' });
-  } catch (e) {
-    console.error('[mocks] Không bật được MSW — app sẽ chạy không có dữ liệu:', e);
+    await worker.start({
+      onUnhandledRequest(request, print) {
+        if (new URL(request.url).pathname.startsWith('/api/')) print.error();
+      },
+      quiet: true,
+    });
   }
-}
-
-enableMocking().then(() => {
-  createRoot(document.getElementById('root')!).render(
-    <StrictMode>
-      <BrowserRouter>
-        <App />
-      </BrowserRouter>
-    </StrictMode>,
+  ReactDOM.createRoot(document.getElementById('root')!).render(
+    <React.StrictMode>
+      <ErrorBoundary>
+        <BrowserRouter>
+          <AppProvider>
+            <App />
+          </AppProvider>
+        </BrowserRouter>
+      </ErrorBoundary>
+    </React.StrictMode>,
   );
+}
+void start().catch(() => {
+  const root = document.getElementById('root')!;
+  const heading = document.createElement('h1');
+  heading.textContent = 'Chưa mở được bản trải nghiệm';
+  const message = document.createElement('p');
+  message.textContent =
+    'Thử tải lại trang trên localhost hoặc HTTPS. Nếu lỗi tiếp diễn, kiểm tra service worker và hướng dẫn chạy trong README.';
+  root.className = 'fatal-error';
+  root.append(heading, message);
 });

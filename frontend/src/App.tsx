@@ -1,56 +1,70 @@
-import { Link, Navigate, NavLink, Route, Routes } from 'react-router-dom';
+import { Component, type ReactNode } from 'react';
+import { Navigate, Route, Routes } from 'react-router';
+import { Layout } from './app/Layout';
+import { Discover } from './pages/Discover';
+import { Detail } from './pages/Detail';
+import { Recommend } from './pages/Recommend';
+import { Library } from './pages/Library';
+import { Auth } from './pages/Auth';
+import { Onboarding } from './pages/Onboarding';
 import LearnPage from './pages/LearnPage';
 import RulesAskPage from './pages/RulesAskPage';
 import AdminPage from './pages/AdminPage';
 import TeachPage from './pages/TeachPage';
 import ScoreToolPage from './pages/ScoreToolPage';
+import { EmptyState, ExploreLink } from './components/ui';
 
-const navClass = ({ isActive }: { isActive: boolean }) =>
-  `rounded-lg px-3 py-1.5 ${
-    isActive ? 'bg-amber-100 font-medium text-amber-900' : 'text-stone-600 hover:bg-stone-100'
-  }`;
+export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    return this.state.failed ? (
+      <div className="fatal-error">
+        <h1>Cần tải lại góc chơi</h1>
+        <p>Ứng dụng gặp sự cố hiển thị. Dữ liệu đã lưu không bị xóa.</p>
+        <button className="button primary" onClick={() => window.location.reload()}>
+          Tải lại trang
+        </button>
+      </div>
+    ) : (
+      this.props.children
+    );
+  }
+}
 
-// Khung ứng dụng tối giản — bạn 3 (trưởng thiết kế) sẽ thay bằng design system
-// dùng chung và bổ sung định tuyến PWA khi ghép luồng khám phá.
 export default function App() {
   return (
-    <div className="min-h-screen bg-stone-50 text-stone-900">
-      <header className="border-b border-stone-200 bg-white">
-        <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-2 px-4 py-3">
-          <Link to="/" className="font-semibold">
-            🎲 Boardgame Advisor
-          </Link>
-          <nav className="flex gap-1 text-sm" aria-label="Điều hướng chính">
-            <NavLink to="/games/ti-len/learn" className={navClass}>
-              Học luật
-            </NavLink>
-            <NavLink to="/games/ti-len/rules" className={navClass}>
-              Hỏi đáp
-            </NavLink>
-            <NavLink to="/tools/score" className={navClass}>
-              Công cụ
-            </NavLink>
-            <NavLink to="/admin" className={navClass}>
-              Quản trị
-            </NavLink>
-          </nav>
-        </div>
-      </header>
-      <main className="mx-auto max-w-3xl px-4 py-6">
-        <Routes>
-          <Route path="/" element={<Navigate to="/games/ti-len/learn" replace />} />
-          <Route path="/games/:gameId/learn" element={<LearnPage />} />
-          <Route path="/games/:gameId/rules" element={<RulesAskPage />} />
-          <Route path="/games/:gameId/teach" element={<TeachPage />} />
-          <Route path="/tools/score" element={<ScoreToolPage />} />
-          <Route path="/admin" element={<AdminPage />} />
-          <Route path="*" element={<p className="text-stone-500">Không tìm thấy trang.</p>} />
-        </Routes>
-      </main>
-      <footer className="mx-auto max-w-3xl px-4 pb-6 text-xs text-stone-400">
-        Bản demo frontend chạy bằng dữ liệu giả MSW sinh từ <code>data/</code> — hợp đồng API
-        chờ cả nhóm chốt trong <code>docs/openapi.yaml</code>.
-      </footer>
-    </div>
+    <Routes>
+      <Route element={<Layout />}>
+        <Route index element={<Navigate to="/games" replace />} />
+        <Route path="games" element={<Discover />} />
+        <Route path="games/:gameId" element={<Detail />} />
+        <Route path="games/:gameId/learn" element={<LearnPage />} />
+        <Route path="games/:gameId/rules" element={<RulesAskPage />} />
+        <Route path="games/:gameId/teach" element={<TeachPage />} />
+        <Route path="recommend" element={<Recommend />} />
+        <Route path="library" element={<Library />} />
+        <Route path="onboarding" element={<Onboarding />} />
+        <Route path="tools/score" element={<ScoreToolPage />} />
+        <Route path="admin" element={<AdminPage />} />
+        <Route path="login" element={<Auth key="login" mode="login" />} />
+        <Route path="register" element={<Auth key="register" mode="register" />} />
+        <Route
+          path="*"
+          element={
+            <div className="content-page">
+              <EmptyState
+                title="Hình như bạn đi lạc một chút"
+                description="Trang này không tồn tại. Cùng quay về bộ sưu tập nhé."
+              >
+                <ExploreLink />
+              </EmptyState>
+            </div>
+          }
+        />
+      </Route>
+    </Routes>
   );
 }

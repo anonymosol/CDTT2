@@ -125,7 +125,13 @@ function AddGameForm({ onAdded }: { onAdded: (g: Game) => void }) {
   );
 }
 
-function UploadRulesForm({ games }: { games: Game[] }) {
+function UploadRulesForm({
+  games,
+  onUploaded,
+}: {
+  games: Game[];
+  onUploaded: () => Promise<void>;
+}) {
   const [gameId, setGameId] = useState('');
   const [content, setContent] = useState('');
   const [sourceUrl, setSourceUrl] = useState('');
@@ -140,6 +146,7 @@ function UploadRulesForm({ games }: { games: Game[] }) {
     setMessage(null);
     try {
       const res = await api.uploadRules(gameId, { content, sourceUrl: sourceUrl || undefined });
+      await onUploaded();
       setMessage(`Đã nạp ${res.sections} mục vào bộ luật của "${gameId}".`);
       setContent('');
       setSourceUrl('');
@@ -336,7 +343,17 @@ export default function AdminPage() {
         ))}
       </div>
       {tab === 'game' && <AddGameForm onAdded={reloadGames} />}
-      {tab === 'rules' && <UploadRulesForm games={games} />}
+      {tab === 'rules' && (
+        <UploadRulesForm
+          games={games}
+          onUploaded={() =>
+            api
+              .listGames()
+              .then(setGames)
+              .catch(() => undefined)
+          }
+        />
+      )}
       {tab === 'queue' && <FeedbackQueue />}
       {tab === 'stats' && <QuestionStats />}
     </div>
