@@ -3,23 +3,59 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "scripts": {
-    "dev": "vite --host 0.0.0.0",
-    "build": "tsc -b && vite build",
-    "preview": "vite preview --host 0.0.0.0",
+    "dev": "vite --host 127.0.0.1",
+    "build": "openapi-typescript ./openapi.discovery.yaml -o src/api/schema.d.ts && tsc -b && vite build",
+    "build:demo": "openapi-typescript ./openapi.discovery.yaml -o src/api/schema.d.ts && tsc -b && vite build --mode demo",
+    "preview": "vite preview --host 127.0.0.1",
+    "lint": "eslint .",
+    "typecheck": "tsc -b --pretty false",
+    "api:generate": "openapi-typescript ./openapi.discovery.yaml -o src/api/schema.d.ts",
+    "generate:mocks": "python3 src/mocks/generate.py",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "test:watch": "vitest",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "lucide-react": "^0.468.0",
+    "openapi-fetch": "^0.15.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "react-router": "^7.9.5",
+    "react-router-dom": "^7.9.0",
+    "zod": "^4.1.12"
   },
   "devDependencies": {
-    "@vitejs/plugin-react": "^5.0.0",
-    "@types/react": "^19.0.0",
-    "@types/react-dom": "^19.0.0",
-    "typescript": "^5.9.0",
-    "vite": "^7.0.0",
-    "vitest": "^5.1.2"
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.56.1",
+    "@tailwindcss/vite": "^4.1.17",
+    "@testing-library/jest-dom": "^6.9.1",
+    "@testing-library/react": "^16.3.1",
+    "@testing-library/user-event": "^14.6.1",
+    "@types/node": "^22.19.0",
+    "@types/react": "^19.2.2",
+    "@types/react-dom": "^19.2.2",
+    "@vitejs/plugin-react": "^5.1.0",
+    "eslint": "^10.13.0",
+    "fake-indexeddb": "^6.2.4",
+    "globals": "^17.13.0",
+    "jsdom": "^27.2.0",
+    "msw": "^2.12.0",
+    "openapi-typescript": "^7.10.1",
+    "prettier": "^3.9.10",
+    "tailwindcss": "^4.1.17",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.72.0",
+    "vite": "^7.2.2",
+    "vite-plugin-pwa": "^1.1.0",
+    "vitest": "^3.2.4"
+  },
+  "msw": {
+    "workerDirectory": [
+      "public"
+    ]
   }
 }

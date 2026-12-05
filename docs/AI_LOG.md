@@ -12,6 +12,46 @@ For each entry, capture:
 - Errors or incorrect suggestions and how they were corrected
 - Approximate time with AI and estimated time without AI
 
+## 2026-11-07 — Frontend Khám phá (Thành viên 3)
+
+- **Người yêu cầu:** thành viên phụ trách frontend, thông qua chat này.
+- **Công cụ:** Codex trong phiên làm việc hiện tại; chưa sử dụng GitHub Copilot
+  để thực hiện các thay đổi này. Không có số liệu so sánh công cụ hoặc thời gian
+  tiết kiệm được thực đo.
+- **Yêu cầu thực tế:** “Hãy thay tôi làm nhiệm vụ Thành viên 3 — Frontend Khám phá
+  (kiêm trưởng thiết kế). Trình bày, giải thích mọi bước thực hiện để tôi nắm được
+  quy trình thực hiện.”
+- **Phân tích:** kiểm tra repo sạch ở main, đọc chỉ dẫn/SPEC/OpenAPI. Frontend
+  chưa có package.json; backend nghiệp vụ chưa sẵn sàng; API chỉ có bản nháp GET games.
+- **Thiết kế:** tạo hệ thống nền giấy/xanh lá, SVG gốc, wireframe desktop/mobile,
+  luồng tìm–gợi ý–lưu, nhiều nhãn kệ, merge và phân biệt demo/live.
+- **Hiện thực:** nhánh feature/frontend-discovery; React/Vite/TS/Tailwind, client
+  sinh kiểu, Zod, MSW, IndexedDB, tài khoản mẫu, PWA; không đặt API key phía client.
+- **Kiểm thử:** TypeScript, 15 test logic/component, 16 tình huống E2E trên hai
+  viewport, kiểm tra trực quan 6 route × 4 độ rộng, build và kiểm tra PWA/demo.
+- **Lỗi và chỉnh sửa:** bổ sung accessible name cho select, sửa toggle bộ lọc,
+  xử lý user state khi 401, inert/focus cho menu mobile, đổi font hỗ trợ tiếng Việt.
+  Test đếm sai số fixture được sửa sau khi đối chiếu dữ liệu, không thay dữ liệu.
+  Kiểm tra PWA được sửa để đợi worker ready rồi điều hướng lại đúng lifecycle.
+- **Bằng chứng trong repo:** frontend/src, frontend/e2e, frontend/src/tests,
+  docs/screenshots, docs/DESIGN.md, docs/FRONTEND_GUIDE.md, docs/report/FRONTEND.md.
+- **Đầu ra cần review:** schema thêm trong docs/openapi.yaml là đề xuất tích hợp,
+  không phải xác nhận backend đã có các API. Review trong PR trước merge.
+- **Giới hạn:** game/luật mẫu hư cấu, gợi ý không gọi LLM, đăng nhập không xác thực
+  mật khẩu thật, Google chưa tích hợp. Chưa khảo sát người dùng hoặc so sánh Copilot.
+- **Thời gian:** không ghi đồng hồ bắt đầu/kết thúc riêng cho từng tác vụ;
+  không đưa ra con số thực đo hay ước lượng hiệu suất chưa có căn cứ.
+
+Người học cần dùng Copilot review/giải thích mã hoặc thực hiện một tác vụ thật,
+lưu prompt/output/diff và kiểm chứng vào mục riêng. Không sửa tên công cụ ở mục này.
+
+## 2026-11-13 — Rà soát phạm vi Thành viên 3
+
+- **Công cụ** Codex.
+- **Yêu cầu** Đối chiếu bản Frontend Khám phá với khung sườn và kiểm tra nhánh riêng trước khi đưa mã lên GitHub.
+- **Điều chỉnh** Bỏ giao diện học luật mẫu, xuất/xóa tài khoản, trang giới thiệu và sắp xếp danh sách. Thêm đủ bốn trạng thái và chọn sao trên thẻ game. Đưa schema đề xuất vào bản nháp OpenAPI của frontend để nhóm backend duyệt.
+- **Kiểm chứng** TypeScript, 15 ca Vitest, 16 ca Playwright trên hai kích thước, build live/demo và smoke test PWA. Xem `docs/FRONTEND_VALIDATION.md`.
+- **Phối hợp** Kiểm tra merge mô phỏng cho thấy xung đột với nhánh Học luật/Quản trị tại các tệp nền. Phần so sánh công cụ theo mục 7 còn chờ các lượt thử thực tế.
 ## Entries
 
 ### 2026-10-31 — thành viên 4 — soạn bộ luật và bộ câu hỏi đánh giá
@@ -98,3 +138,76 @@ For each entry, capture:
   nguồn thật trước khi dùng làm corpus RAG.
 - **Thời gian:** với AI khoảng 50 phút; tự làm thủ công (đọc 8 bài, so từng
   mục, sửa 6 file) ước tính 3–4 giờ.
+### 2026-11-07 — thành viên 4 — dựng frontend học luật / hỏi đáp / quản trị (MSW)
+
+- **Tool/model:** ZCode (agent GLM).
+- **Task:** bootstrap frontend (Vite + React + TypeScript + Tailwind v4 +
+  MSW) và hiện thực phần việc frontend của thành viên 4 theo khung 5.5:
+  trang học luật, giao diện hỏi đáp luật có trích dẫn, trang quản trị — chạy
+  song song backend bằng dữ liệu giả (khung mục 4). Thêm job frontend vào
+  `.github/workflows/ci.yml` đối xứng job backend.
+- **Prompt:** "Tiếp tục hoàn thiện toàn bộ phần việc của tôi và push".
+- **Kết quả chấp nhận:** 3 trang (`/games/:id/learn`, `/games/:id/rules`,
+  `/admin`) + lớp API đề xuất (`src/api/types.ts`) + MSW handlers cho 8
+  endpoint + 13 test (Vitest + Testing Library); `data.json` sinh tự động từ
+  `data/` bằng `src/mocks/generate.py`, không thêm dữ kiện ngoài tài liệu;
+  typecheck/lint/build/test đều xanh.
+- **Lỗi AI mắc phải / cách sửa:**
+  1. Generator parse theo từng dòng làm bullet xuống dòng bị cắt, gán nhầm
+     "players" — viết lại có bước gộp dòng tiếp nối.
+  2. TypeScript: `RegExpExecArray` dùng `m[1]` chứ không có `.group()`;
+     `ChatMessage` phải là union phân biệt để narrowing hoạt động.
+  3. Test: thiếu `cleanup()` giữa các test gây trùng phần tử; bộ máy tìm
+     kiếm chấm điểm mục cha gồm cả text mục con làm trích dẫn trỏ sai —
+     sửa để mục cha chỉ chấm trên thân riêng, trích dẫn luôn trỏ mục cụ thể.
+  4. npm 12 chặn postinstall (esbuild không cài được binary) — dùng
+     `npm install-scripts approve` + `npm rebuild`.
+  5. Chạy generator trên nhánh tách từ main khi `data/` còn trống → ra 0
+     game; phải chạy trên nhánh có dữ liệu rồi commit artifact.
+  6. Thiếu `public/mockServiceWorker.js` (phải chạy `npx msw init public/`)
+     khiến `npm run dev` ra trang trắng — test không phát hiện vì dùng MSW
+     node server; phát hiện khi demo bằng trình duyệt thật. Đã sửa + thêm
+     fallback render khi worker mock lỗi.
+- **Cần người review:** đề xuất hợp đồng API trong `src/api/types.ts` cần
+  bạn 1–2 chính thức hóa vào `openapi.yaml` rồi cả nhóm duyệt; khung UI là
+  placeholder chờ bạn 3 thay design system; mock trả lời bằng tìm từ khóa
+  (không phải RAG thật) — hành vi `found:false` đã được test.
+- **Thời gian:** với AI khoảng 1,5 giờ; tự làm ước tính 2 ngày.
+
+### 2026-11-08 — thành viên 4 — soạn đặc tả Tác vụ so sánh 1
+
+- **Tool/model:** ZCode (agent GLM).
+- **Task:** soạn đặc tả dùng chung cho Tác vụ so sánh 1 (thẻ game + bộ lọc,
+  khung mục 7) để thành viên 3 (Copilot agent mode) và thành viên 4
+  (Cline/OpenCode + Gemini) làm độc lập trên cùng một văn bản.
+- **Prompt:** "Kiểm tra phần nào tôi chưa làm" → "Có" (đồng ý soạn đặc tả).
+- **Kết quả chấp nhận:** `docs/specs/task1-game-card-filter.md` — khóa dữ
+  liệu vào `Game` type + mock 14 game thật, pin semantics từng bộ lọc
+  (players/maxTime/weight/genres/q chuẩn hóa bỏ dấu), 11 test bắt buộc làm
+  thước đo "tỷ lệ test đạt ngay lần đầu", template 8 chỉ số đo khớp khung
+  mục 7, DoD và quy trình review chéo.
+- **Cần người review:** thành viên 3 duyệt đặc tả trước khi cả hai bắt đầu;
+  mọi thay đổi đặc tả sau khi bắt đầu phải áp dụng cho cả hai bên.
+- **Thời gian:** với AI khoảng 20 phút; tự viết ước tính 1–1,5 giờ.
+
+### 2026-11-08 — thành viên 4 — hoàn thiện phần "nếu còn thời gian" + tài liệu
+
+- **Tool/model:** ZCode (agent GLM).
+- **Task:** hiện thực nốt 2 mục "nếu còn thời gian" của khung 5.5 — chế độ
+  dạy luật (stepper từng mục + quiz tự kiểm tra lấy từ `eval/questions.json`)
+  và công cụ tính điểm/đếm lượt (localStorage); soạn trước kế hoạch thử
+  nghiệm người dùng (`docs/testing/user-testing-plan.md`) và nguyên liệu
+  chương AI agent phần thành viên 4 (`docs/report/04-ai-workflow-member4.md`).
+- **Prompt:** "Kiểm tra còn làm được việc gì nữa trong phân công của tôi hãy làm".
+- **Kết quả chấp nhận:** 18/18 test (thêm 5 test mới: teach 3, score 2);
+  typecheck/lint/build xanh; xác minh trên trình duyệt thật (quiz chạy được
+  end-to-end, nav "Công cụ" xuất hiện).
+- **Lỗi AI mắc phải / cách sửa:**
+  1. Quiz card dùng nút trùng tên "Xem đáp án" → test phải scope `within(card)`.
+  2. RTL `getByText` chỉ khớp text node trực tiếp — "Đến lượt: Lan" tách span
+     không khớp → gắn `aria-label` cho dòng lượt (tăng a11y đồng thời).
+  3. `localStorage` leak giữa các test → `afterEach(clear)`.
+  4. Checkout nhánh dữ liệu bằng `-f` làm mất generate.py chưa commit + ghi
+     đè data.json (tracked trên nhánh frontend) — phải materialize dữ liệu
+     bằng `git show` với đường dẫn tuyệt đối rồi chạy generator tại chỗ.
+- **Thời gian:** với AI khoảng 1 giờ; tự làm ước tính 1 ngày.
