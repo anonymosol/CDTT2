@@ -151,6 +151,11 @@ export function Layout() {
             <BookOpen size={19} />
             Kệ game của tôi{savedCount > 0 && <span className="nav-count">{savedCount}</span>}
           </NavLink>
+          <NavLink to="/games/ti-len/learn">Học luật</NavLink>
+          <NavLink to="/games/ti-len/rules">Hỏi đáp luật</NavLink>
+          <NavLink to="/games/ti-len/teach">Dạy luật</NavLink>
+          <NavLink to="/tools/score">Công cụ tính điểm</NavLink>
+          <NavLink to="/admin">Quản trị</NavLink>
         </nav>
         <div className="sidebar-guide">
           <span className="guide-icon">

@@ -8,6 +8,17 @@ import {
   userSchema,
   type UserGame,
 } from './models';
+import type {
+  AskPayload,
+  FeedbackItem,
+  FeedbackPayload,
+  FeedbackStatus,
+  Game as RulesGame,
+  LearnPack,
+  QuestionStat,
+  RulesAnswer,
+  TeachPack,
+} from './types';
 
 const client = createClient<paths>({
   baseUrl: import.meta.env.VITE_API_BASE_URL || '',
@@ -15,6 +26,7 @@ const client = createClient<paths>({
   fetch: (request) =>
     fetch(request, { signal: AbortSignal.any([request.signal, AbortSignal.timeout(20000)]) }),
 });
+
 export class ApiError extends Error {
   status: number;
   retryAfter?: number;
@@ -25,6 +37,7 @@ export class ApiError extends Error {
     this.retryAfter = retryAfter;
   }
 }
+
 type Result = { data?: unknown; error?: unknown; response: Response };
 function check<T>(result: Result, schema: z.ZodType<T>): T {
   if (!result.response.ok) {
@@ -42,10 +55,12 @@ function check<T>(result: Result, schema: z.ZodType<T>): T {
     throw new ApiError('Dữ liệu trả về chưa đúng định dạng. Vui lòng thử lại sau.', 502);
   return parsed.data;
 }
+
 export const errorMessage = (error: unknown) =>
   error instanceof ApiError
     ? `${error.message}${error.retryAfter ? ` Thử lại sau ${error.retryAfter} giây.` : ''}`
     : 'Không kết nối được dịch vụ. Kiểm tra mạng rồi thử lại nhé.';
+
 export type Filters = {
   q?: string;
   players?: number;
@@ -54,6 +69,24 @@ export type Filters = {
   genre?: string;
   page?: number;
 };
+
+const BASE = `${(import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '')}/api`;
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${BASE}${path}`, {
+    headers: { 'Content-Type': 'application/json' },
+    ...init,
+    credentials: 'include',
+    signal: init?.signal
+      ? AbortSignal.any([init.signal, AbortSignal.timeout(20000)])
+      : AbortSignal.timeout(20000),
+  });
+  if (!res.ok) {
+    const detail = await res.text();
+    throw new Error(`API ${res.status}: ${detail}`);
+  }
+  return (await res.json()) as T;
+}
+
 export const api = {
   async games(filters: Filters = {}, signal?: AbortSignal) {
     const result = await client.GET('/api/games', { params: { query: filters }, signal });
@@ -119,4 +152,25 @@ export const api = {
       z.array(userGameSchema),
     );
   },
+  listGames: () => request<RulesGame[]>('/games?source=rules'),
+  getLearn: (gameId: string) => request<LearnPack>(`/games/${encodeURIComponent(gameId)}/learn`),
+  getTeach: (gameId: string) => request<TeachPack>(`/games/${encodeURIComponent(gameId)}/teach`),
+  askRules: (payload: AskPayload) =>
+    request<RulesAnswer>('/rules/ask', { method: 'POST', body: JSON.stringify(payload) }),
+  sendFeedback: (payload: FeedbackPayload) =>
+    request<{ ok: true }>('/feedback', { method: 'POST', body: JSON.stringify(payload) }),
+  getFeedbackQueue: () => request<FeedbackItem[]>('/admin/feedback'),
+  patchFeedback: (id: string, status: FeedbackStatus) =>
+    request<FeedbackItem>('/admin/feedback', {
+      method: 'PATCH',
+      body: JSON.stringify({ id, status }),
+    }),
+  addGame: (game: Omit<RulesGame, 'id' | 'hasRules'> & { id?: string }) =>
+    request<RulesGame>('/admin/games', { method: 'POST', body: JSON.stringify(game) }),
+  uploadRules: (gameId: string, payload: { content: string; sourceUrl?: string }) =>
+    request<{ ok: true; sections: number }>(`/admin/games/${encodeURIComponent(gameId)}/rules`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  getQuestionStats: () => request<QuestionStat[]>('/admin/questions/stats'),
 };

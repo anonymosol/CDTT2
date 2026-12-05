@@ -23,7 +23,6 @@ export function useResource<T>(load: (signal: AbortSignal) => Promise<T>, key: s
       });
     return () => controller.abort();
     // The key is the explicit cache identity; callers supply all changing inputs.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, revision]);
   return { data, error, loading, reload: useCallback(() => setRevision((value) => value + 1), []) };
 }

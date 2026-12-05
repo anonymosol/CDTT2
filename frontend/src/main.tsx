@@ -4,6 +4,7 @@ import { BrowserRouter } from 'react-router';
 import App, { ErrorBoundary } from './App';
 import { AppProvider } from './store/AppProvider';
 import { isDemo } from './api/models';
+import './index.css';
 import './styles.css';
 
 async function start() {
