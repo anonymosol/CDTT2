@@ -1,8 +1,31 @@
 services:
+  database:
+    image: pgvector/pgvector:0.8.1-pg13
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-boardgame_advisor}
+      POSTGRES_USER: ${POSTGRES_USER:-boardgame_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in root .env}
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./backend/src/db/migrations:/migrations:ro
+      - ./backend/src/db/tests:/db-tests:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
   backend:
     build:
       context: .
       dockerfile: backend/Dockerfile
+    depends_on:
+      database:
+        condition: service_healthy
     environment:
       NODE_ENV: production
       PORT: 3000
@@ -26,3 +49,7 @@ services:
     ports:
       - "8080:80"
     restart: unless-stopped
+
+volumes:
+  postgres_data:
+    name: cdtt2-postgres13-dev_postgres_data

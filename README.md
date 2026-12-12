@@ -138,6 +138,8 @@ test instructions.
 The repository also includes Dockerfiles and Compose configuration:
 
 ```powershell
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+# Set a strong local POSTGRES_PASSWORD in .env before starting.
 docker compose up --build
 ```
 
@@ -148,6 +150,27 @@ not a complete production deployment: authentication, persistence, full API
 integration, secrets management, TLS, and operational monitoring still need
 deployment-specific work.
 
+### PostgreSQL 13 development database
+
+The root Compose stack includes PostgreSQL 13 with pgvector. It binds host port
+5433 to loopback only by default (the default local PostgreSQL port 5432 may
+already be in use). From the repository root in PowerShell:
+
+```powershell
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+# Edit .env and set a strong local POSTGRES_PASSWORD.
+docker compose up -d database
+docker compose ps database
+docker compose exec -T database sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /migrations/001_initial_schema.up.sql'
+docker compose exec -T database sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /db-tests/verify-schema.sql'
+```
+
+The schema smoke test runs in a transaction and rolls back its fixture rows.
+`docker compose down` stops the stack but preserves the named database volume.
+Do not use `down -v` unless you intend to delete the local database.
+The backend is not yet connected to this database; the service is currently a
+development/test environment.
+
 ## Configuration
 
 | Variable | Application | Purpose |
@@ -157,10 +180,15 @@ deployment-specific work.
 | `FRONTEND_ORIGIN` | Backend | Allowed browser origin |
 | `OPENAI_API_KEY` | Backend only | Enables natural-language preference parsing |
 | `OPENAI_MODEL` | Backend only | OpenAI chat-completions model |
+| `POSTGRES_DB` | Docker Compose | PostgreSQL database name |
+| `POSTGRES_USER` | Docker Compose | PostgreSQL application role |
+| `POSTGRES_PASSWORD` | Docker Compose | Local PostgreSQL password; keep it in ignored `.env` |
+| `POSTGRES_PORT` | Docker Compose | Host port bound to loopback; defaults to `5433` |
 | `VITE_API_MODE` | Frontend | `demo` for MSW or `live` for API calls |
 | `VITE_API_BASE_URL` | Frontend | Optional API origin/base URL |
 
-Templates are provided in [backend/.env.example](backend/.env.example) and
+Templates are provided in [.env.example](.env.example),
+[backend/.env.example](backend/.env.example), and
 [frontend/.env.example](frontend/.env.example).
 
 ## API and implementation status
