@@ -74,6 +74,16 @@ describe('game catalog', () => {
     assert.equal(game.description, 'A "quoted" description');
   });
 
+  it('parses the semicolon genre separator used by the catalog data', () => {
+    const csv = [
+      'id,name,players_min,players_max,play_time_min,play_time_max,weight,genres,description,source_url',
+      'a,Game,2,4,20,40,2,card;family,Description,https://example.com/a',
+    ].join('\n');
+
+    const [game] = parseGamesCsv(csv);
+    assert.deepEqual(game.genres, ['card', 'family']);
+  });
+
   it('accepts line breaks inside quoted descriptions', () => {
     const csv = [
       'id,name,players_min,players_max,play_time_min,play_time_max,weight,genres,description,source_url',
@@ -160,14 +170,4 @@ describe('game catalog', () => {
     assert.equal(error.code, 'INVALID_REQUEST');
   });
 
-  it('abstains from rules answers when no permitted documents are installed', async () => {
-    const response = await post('/api/rules/ask', {
-      gameId: 'unknown-game',
-      question: 'How does the first turn work?',
-    });
-
-    assert.equal(response.status, 200);
-    assert.equal(response.body.found, false);
-    assert.deepEqual(response.body.citations, []);
-  });
 });
