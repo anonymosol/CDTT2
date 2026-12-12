@@ -126,7 +126,7 @@ export function parseGamesCsv(csv: string): Game[] {
         minPlayTime: parsed.data.play_time_min,
         maxPlayTime: parsed.data.play_time_max,
         weight: parsed.data.weight,
-        genres: parsed.data.genres.split('|').map((genre) => genre.trim()).filter(Boolean),
+        genres: parsed.data.genres.split(/[;|]/).map((genre) => genre.trim()).filter(Boolean),
         description: parsed.data.description,
         sourceUrl: parsed.data.source_url,
       };
