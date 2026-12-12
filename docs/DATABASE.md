@@ -6,6 +6,21 @@ files.
 It targets PostgreSQL 13 and requires the `pgvector` extension for `rule_chunks.embedding`.
 The reversible SQL migration is in `backend/src/db/migrations/`.
 
+## Implemented RAG persistence
+
+The backend now has a PostgreSQL connection pool in `backend/src/db/pool.ts`
+and a parameterized rules repository in `backend/src/db/ruleRepository.ts`.
+Rules ingestion uses the schema's `rule_documents` and `rule_chunks` tables;
+the Q&A path filters to published games and active, ingested documents, then
+combines full-text and same-model vector rankings with reciprocal-rank fusion.
+
+The current ingester accepts only team-authored Markdown registered in
+`data/LICENSES.md`. It records the catalog source URL, license row, file hash,
+document version and check date; citations use numbered sections and a null
+page. Embeddings default to `text-embedding-3-small` with 1536 dimensions.
+Other database entities, chat history and account persistence are not yet
+connected to application features.
+
 ## Tables and responsibilities
 
 | Table | Grain and purpose | Main relations |
@@ -118,11 +133,10 @@ not silently disappear.
   applying the migration.
   The migration creates the extension but the database role may need an
   administrator to install it first.
-- `embedding` uses pgvector's unconstrained `vector` type so the schema does
-  not assume an embedding model or vector dimension that the project has not
-  selected. Store `embedding_model` and `embedding_dimensions`; never compare
-  vectors produced by different models or dimensions. Validate the returned
-  vector dimension in the application before persistence and search.
+- `embedding` uses pgvector's unconstrained `vector` type. The current backend
+  defaults to `text-embedding-3-small` / 1536 dimensions, stores the model and
+  dimensions with each chunk, and filters vector search by both values.
+  Validate the returned vector dimension before persistence and search.
 - No ANN index is created yet. With the current small rules corpus, exact
   search is sufficient. After selecting and pinning one embedding model and
   dimensions, add a matching HNSW/IVFFlat index and benchmark it before
@@ -136,16 +150,15 @@ not silently disappear.
 
 ## Migration and operational guidance
 
-Apply the `.up.sql` migration once using a dedicated migration role and
-`ON_ERROR_STOP`; retain the matching `.down.sql` for rollback in development.
-The down migration removes project tables in dependency order but intentionally
-leaves the `vector` extension installed because extensions can be shared by
-other schemas. Back up the database before production migrations. The migration
-has not been validated against a running PostgreSQL server in this workspace.
+Apply the `.up.sql` migration once using `ON_ERROR_STOP`; retain the matching
+`.down.sql` for development rollback. The down migration removes project tables
+in dependency order but intentionally leaves the `vector` extension installed
+because extensions can be shared by other schemas. Back up the database before
+production migrations.
 
-The schema is not yet wired to an Express database client, repository layer,
-migration runner, authentication/session middleware, API endpoints, catalog
-importer or rules-ingestion worker. Those should be implemented as separate
-steps with contract review and integration tests. In particular, do not claim
-authentication, durable user data or RAG is live merely because these tables
-exist.
+The migration has been applied to PostgreSQL 13 with pgvector in the local
+development environment. The schema smoke test and a transactional RAG
+repository integration test validate the current database. There is not yet a
+general migration runner, full catalog importer, authentication/session
+middleware, or persistence for the other application entities. Do not claim
+those features are live merely because their tables exist.
