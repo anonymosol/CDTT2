@@ -1,0 +1,254 @@
+CREATE EXTENSION IF NOT EXISTS vector;
+
+CREATE TABLE users (
+  id uuid PRIMARY KEY,
+  email text NOT NULL,
+  display_name text NOT NULL CHECK (length(trim(display_name)) BETWEEN 1 AND 120),
+  password_hash text,
+  auth_provider text,
+  provider_subject text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  last_login_at timestamptz,
+  CONSTRAINT users_auth_identity_check CHECK (
+    (auth_provider IS NULL AND provider_subject IS NULL)
+    OR (auth_provider IS NOT NULL AND provider_subject IS NOT NULL)
+  ),
+  CONSTRAINT users_auth_method_check CHECK (
+    password_hash IS NOT NULL OR provider_subject IS NOT NULL
+  )
+);
+CREATE UNIQUE INDEX users_email_lower_unique ON users (lower(email));
+CREATE UNIQUE INDEX users_provider_subject_unique
+  ON users (auth_provider, provider_subject)
+  WHERE auth_provider IS NOT NULL;
+
+CREATE TABLE games (
+  id text PRIMARY KEY CHECK (id ~ '^[a-z0-9]+(-[a-z0-9]+)*$'),
+  name text NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 200),
+  min_players smallint NOT NULL CHECK (min_players BETWEEN 1 AND 20),
+  max_players smallint NOT NULL CHECK (max_players BETWEEN min_players AND 20),
+  min_play_time integer NOT NULL CHECK (min_play_time > 0),
+  max_play_time integer NOT NULL CHECK (max_play_time >= min_play_time),
+  weight numeric(2, 1) NOT NULL CHECK (weight BETWEEN 1 AND 5),
+  genres text[] NOT NULL DEFAULT '{}',
+  description text NOT NULL DEFAULT '',
+  source_url text NOT NULL CHECK (source_url ~ '^https?://'),
+  status text NOT NULL DEFAULT 'published'
+    CHECK (status IN ('draft', 'published', 'archived')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX games_published_players_idx
+  ON games (min_players, max_players)
+  WHERE status = 'published';
+CREATE INDEX games_published_weight_time_idx
+  ON games (weight, max_play_time)
+  WHERE status = 'published';
+CREATE INDEX games_genres_idx ON games USING gin (genres);
+
+CREATE TABLE mechanics (
+  id text PRIMARY KEY CHECK (id ~ '^[a-z0-9]+(-[a-z0-9]+)*$'),
+  name text NOT NULL UNIQUE CHECK (length(trim(name)) BETWEEN 1 AND 120),
+  description text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE game_mechanics (
+  game_id text NOT NULL REFERENCES games(id) ON DELETE RESTRICT,
+  mechanic_id text NOT NULL REFERENCES mechanics(id) ON DELETE RESTRICT,
+  is_primary boolean NOT NULL DEFAULT false,
+  sort_order smallint NOT NULL DEFAULT 0 CHECK (sort_order >= 0),
+  PRIMARY KEY (game_id, mechanic_id)
+);
+CREATE INDEX game_mechanics_mechanic_game_idx
+  ON game_mechanics (mechanic_id, game_id);
+
+CREATE TABLE rule_chunks (
+  id uuid PRIMARY KEY,
+  game_id text NOT NULL REFERENCES games(id) ON DELETE RESTRICT,
+  corpus_version integer NOT NULL CHECK (corpus_version > 0),
+  chunk_key text NOT NULL,
+  section text NOT NULL CHECK (length(trim(section)) BETWEEN 1 AND 100),
+  section_title text NOT NULL CHECK (length(trim(section_title)) BETWEEN 1 AND 240),
+  content text NOT NULL CHECK (length(trim(content)) > 0),
+  source_url text NOT NULL CHECK (source_url ~ '^https?://'),
+  source_license text NOT NULL CHECK (length(trim(source_license)) > 0),
+  source_checked_on date NOT NULL,
+  content_sha256 char(64) NOT NULL CHECK (content_sha256 ~ '^[0-9a-f]{64}$'),
+  embedding vector,
+  embedding_model text,
+  metadata jsonb NOT NULL DEFAULT '{}'::jsonb
+    CHECK (jsonb_typeof(metadata) = 'object'),
+  search_vector tsvector GENERATED ALWAYS AS (
+    to_tsvector('simple'::regconfig, coalesce(section_title, '') || ' ' || content)
+  ) STORED,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT rule_chunks_embedding_model_check CHECK (
+    (embedding IS NULL AND embedding_model IS NULL)
+    OR (embedding IS NOT NULL AND embedding_model IS NOT NULL)
+  ),
+  CONSTRAINT rule_chunks_version_key_unique UNIQUE (game_id, corpus_version, chunk_key)
+);
+CREATE INDEX rule_chunks_game_version_idx
+  ON rule_chunks (game_id, corpus_version);
+CREATE INDEX rule_chunks_search_vector_idx
+  ON rule_chunks USING gin (search_vector);
+
+CREATE TABLE user_games (
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  game_id text NOT NULL REFERENCES games(id) ON DELETE RESTRICT,
+  has_played boolean NOT NULL DEFAULT false,
+  owns boolean NOT NULL DEFAULT false,
+  wishlist boolean NOT NULL DEFAULT false,
+  disliked boolean NOT NULL DEFAULT false,
+  rating smallint CHECK (rating BETWEEN 1 AND 5),
+  notes varchar(1000),
+  last_played_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, game_id),
+  CONSTRAINT user_games_last_played_check CHECK (has_played OR last_played_at IS NULL)
+);
+CREATE INDEX user_games_game_status_idx
+  ON user_games (game_id, has_played, owns, wishlist, disliked);
+CREATE INDEX user_games_user_rating_idx
+  ON user_games (user_id, rating)
+  WHERE rating IS NOT NULL;
+
+CREATE TABLE play_sessions (
+  id uuid PRIMARY KEY,
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  game_id text NOT NULL REFERENCES games(id) ON DELETE RESTRICT,
+  started_at timestamptz NOT NULL DEFAULT now(),
+  ended_at timestamptz,
+  player_count smallint CHECK (player_count BETWEEN 1 AND 20),
+  duration_minutes integer CHECK (duration_minutes > 0),
+  notes varchar(1000),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT play_sessions_end_after_start_check CHECK (
+    ended_at IS NULL OR ended_at >= started_at
+  )
+);
+CREATE INDEX play_sessions_user_started_idx
+  ON play_sessions (user_id, started_at DESC);
+CREATE INDEX play_sessions_game_started_idx
+  ON play_sessions (game_id, started_at DESC);
+
+CREATE TABLE taste_profiles (
+  user_id uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  preferences jsonb NOT NULL DEFAULT '{}'::jsonb
+    CHECK (jsonb_typeof(preferences) = 'object'),
+  profile_source text NOT NULL DEFAULT 'user'
+    CHECK (profile_source IN ('user', 'derived', 'mixed')),
+  schema_version smallint NOT NULL DEFAULT 1 CHECK (schema_version > 0),
+  refreshed_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE consents (
+  id uuid PRIMARY KEY,
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  purpose text NOT NULL
+    CHECK (purpose IN ('ai_prompt_processing', 'personalization', 'analytics')),
+  policy_version text NOT NULL CHECK (length(trim(policy_version)) > 0),
+  granted_at timestamptz NOT NULL DEFAULT now(),
+  withdrawn_at timestamptz,
+  source text NOT NULL CHECK (length(trim(source)) > 0),
+  CONSTRAINT consents_withdrawn_after_grant_check CHECK (
+    withdrawn_at IS NULL OR withdrawn_at >= granted_at
+  )
+);
+CREATE UNIQUE INDEX consents_one_active_purpose_per_user
+  ON consents (user_id, purpose)
+  WHERE withdrawn_at IS NULL;
+CREATE INDEX consents_user_purpose_history_idx
+  ON consents (user_id, purpose, granted_at DESC);
+
+CREATE TABLE chat_sessions (
+  id uuid PRIMARY KEY,
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  game_id text REFERENCES games(id) ON DELETE RESTRICT,
+  consent_id uuid REFERENCES consents(id) ON DELETE SET NULL,
+  title text CHECK (title IS NULL OR length(title) <= 200),
+  status text NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'closed')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  closed_at timestamptz,
+  CONSTRAINT chat_sessions_closed_at_check CHECK (
+    (status = 'open' AND closed_at IS NULL)
+    OR (status = 'closed' AND closed_at IS NOT NULL)
+  )
+);
+CREATE INDEX chat_sessions_user_updated_idx
+  ON chat_sessions (user_id, updated_at DESC);
+
+CREATE TABLE messages (
+  id uuid PRIMARY KEY,
+  chat_session_id uuid NOT NULL REFERENCES chat_sessions(id) ON DELETE CASCADE,
+  sequence_no integer NOT NULL CHECK (sequence_no > 0),
+  role text NOT NULL CHECK (role IN ('user', 'assistant')),
+  content text NOT NULL CHECK (length(trim(content)) > 0),
+  provider text,
+  model text,
+  citations jsonb NOT NULL DEFAULT '[]'::jsonb
+    CHECK (jsonb_typeof(citations) = 'array'),
+  prompt_tokens integer CHECK (prompt_tokens >= 0),
+  completion_tokens integer CHECK (completion_tokens >= 0),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (chat_session_id, sequence_no)
+);
+CREATE INDEX messages_session_created_idx
+  ON messages (chat_session_id, created_at);
+
+CREATE TABLE feedback (
+  id uuid PRIMARY KEY,
+  user_id uuid REFERENCES users(id) ON DELETE SET NULL,
+  game_id text REFERENCES games(id) ON DELETE RESTRICT,
+  message_id uuid REFERENCES messages(id) ON DELETE SET NULL,
+  rule_chunk_id uuid REFERENCES rule_chunks(id) ON DELETE SET NULL,
+  kind text NOT NULL CHECK (kind IN ('correct', 'wrong', 'other')),
+  comment varchar(2000),
+  status text NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'resolved', 'rejected')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  resolved_at timestamptz,
+  CONSTRAINT feedback_resolution_check CHECK (
+    (status = 'open' AND resolved_at IS NULL)
+    OR (status IN ('resolved', 'rejected') AND resolved_at IS NOT NULL)
+  )
+);
+CREATE INDEX feedback_status_created_idx ON feedback (status, created_at);
+CREATE INDEX feedback_game_created_idx ON feedback (game_id, created_at DESC);
+CREATE INDEX feedback_user_created_idx ON feedback (user_id, created_at DESC);
+
+CREATE TABLE eval_questions (
+  id text NOT NULL,
+  game_id text REFERENCES games(id) ON DELETE RESTRICT,
+  question_type text NOT NULL CHECK (question_type IN ('factual', 'unanswerable')),
+  question text NOT NULL CHECK (length(trim(question)) > 0),
+  expected_answer text,
+  expected_keywords text[] NOT NULL DEFAULT '{}',
+  expected_section text,
+  expected_found boolean NOT NULL,
+  dataset_version text NOT NULL,
+  tags text[] NOT NULL DEFAULT '{}',
+  note text,
+  active boolean NOT NULL DEFAULT true,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (id, dataset_version),
+  CONSTRAINT eval_questions_expected_shape_check CHECK (
+    (question_type = 'factual'
+      AND expected_found
+      AND expected_answer IS NOT NULL
+      AND cardinality(expected_keywords) > 0)
+    OR
+    (question_type = 'unanswerable'
+      AND NOT expected_found
+      AND expected_answer IS NULL
+      AND cardinality(expected_keywords) = 0)
+  )
+);
+CREATE INDEX eval_questions_game_type_idx
+  ON eval_questions (game_id, question_type)
+  WHERE active;

@@ -1,0 +1,13 @@
+DROP TABLE IF EXISTS eval_questions;
+DROP TABLE IF EXISTS feedback;
+DROP TABLE IF EXISTS messages;
+DROP TABLE IF EXISTS chat_sessions;
+DROP TABLE IF EXISTS consents;
+DROP TABLE IF EXISTS taste_profiles;
+DROP TABLE IF EXISTS play_sessions;
+DROP TABLE IF EXISTS user_games;
+DROP TABLE IF EXISTS rule_chunks;
+DROP TABLE IF EXISTS game_mechanics;
+DROP TABLE IF EXISTS mechanics;
+DROP TABLE IF EXISTS games;
+DROP TABLE IF EXISTS users;
