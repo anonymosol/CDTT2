@@ -1,3 +1,5 @@
+BEGIN;
+
 CREATE EXTENSION IF NOT EXISTS vector;
 
 CREATE TABLE users (
@@ -64,36 +66,86 @@ CREATE TABLE game_mechanics (
 CREATE INDEX game_mechanics_mechanic_game_idx
   ON game_mechanics (mechanic_id, game_id);
 
-CREATE TABLE rule_chunks (
+CREATE TABLE rule_documents (
   id uuid PRIMARY KEY,
   game_id text NOT NULL REFERENCES games(id) ON DELETE RESTRICT,
-  corpus_version integer NOT NULL CHECK (corpus_version > 0),
-  chunk_key text NOT NULL,
-  section text NOT NULL CHECK (length(trim(section)) BETWEEN 1 AND 100),
-  section_title text NOT NULL CHECK (length(trim(section_title)) BETWEEN 1 AND 240),
-  content text NOT NULL CHECK (length(trim(content)) > 0),
+  document_key text NOT NULL CHECK (length(trim(document_key)) BETWEEN 1 AND 200),
+  document_version integer NOT NULL CHECK (document_version > 0),
+  file_name text NOT NULL CHECK (length(trim(file_name)) BETWEEN 1 AND 255),
+  source_format text NOT NULL CHECK (source_format IN ('markdown', 'pdf')),
+  file_sha256 char(64) NOT NULL CHECK (file_sha256 ~ '^[0-9a-f]{64}$'),
   source_url text NOT NULL CHECK (source_url ~ '^https?://'),
   source_license text NOT NULL CHECK (length(trim(source_license)) > 0),
   source_checked_on date NOT NULL,
+  page_count integer,
+  status text NOT NULL DEFAULT 'processing'
+    CHECK (status IN ('processing', 'ingested', 'failed')),
+  is_active boolean NOT NULL DEFAULT false,
+  error_code text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  ingested_at timestamptz,
+  CONSTRAINT rule_documents_game_identity_unique UNIQUE (id, game_id),
+  CONSTRAINT rule_documents_version_unique UNIQUE (game_id, document_key, document_version),
+  CONSTRAINT rule_documents_hash_unique UNIQUE (game_id, document_key, file_sha256),
+  CONSTRAINT rule_documents_active_state_check CHECK (NOT is_active OR status = 'ingested'),
+  CONSTRAINT rule_documents_page_count_check CHECK (
+    (source_format = 'markdown' AND page_count IS NULL)
+    OR (source_format = 'pdf' AND page_count IS NOT NULL AND page_count > 0)
+  ),
+  CONSTRAINT rule_documents_ingested_at_check CHECK (
+    (status = 'ingested' AND ingested_at IS NOT NULL)
+    OR (status <> 'ingested' AND ingested_at IS NULL)
+  ),
+  CONSTRAINT rule_documents_error_state_check CHECK (
+    (status = 'failed' AND error_code IS NOT NULL)
+    OR (status <> 'failed' AND error_code IS NULL)
+  )
+);
+CREATE UNIQUE INDEX rule_documents_one_active_version_idx
+  ON rule_documents (game_id, document_key)
+  WHERE is_active;
+CREATE INDEX rule_documents_game_status_idx
+  ON rule_documents (game_id, status, is_active);
+
+CREATE TABLE rule_chunks (
+  id uuid PRIMARY KEY,
+  game_id text NOT NULL REFERENCES games(id) ON DELETE RESTRICT,
+  rule_document_id uuid NOT NULL,
+  chunk_key text NOT NULL,
+  chunk_index integer NOT NULL CHECK (chunk_index >= 0),
+  section text NOT NULL CHECK (length(trim(section)) BETWEEN 1 AND 100),
+  section_title text NOT NULL CHECK (length(trim(section_title)) BETWEEN 1 AND 240),
+  page integer CHECK (page > 0),
+  content text NOT NULL CHECK (length(trim(content)) > 0),
+  token_count integer CHECK (token_count > 0),
   content_sha256 char(64) NOT NULL CHECK (content_sha256 ~ '^[0-9a-f]{64}$'),
   embedding vector,
   embedding_model text,
+  embedding_dimensions integer CHECK (embedding_dimensions > 0),
   metadata jsonb NOT NULL DEFAULT '{}'::jsonb
     CHECK (jsonb_typeof(metadata) = 'object'),
   search_vector tsvector GENERATED ALWAYS AS (
     to_tsvector('simple'::regconfig, coalesce(section_title, '') || ' ' || content)
   ) STORED,
   created_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT rule_chunks_document_game_fk
+    FOREIGN KEY (rule_document_id, game_id)
+    REFERENCES rule_documents(id, game_id) ON DELETE CASCADE,
   CONSTRAINT rule_chunks_embedding_model_check CHECK (
-    (embedding IS NULL AND embedding_model IS NULL)
-    OR (embedding IS NOT NULL AND embedding_model IS NOT NULL)
+    (embedding IS NULL AND embedding_model IS NULL AND embedding_dimensions IS NULL)
+    OR (embedding IS NOT NULL AND embedding_model IS NOT NULL AND embedding_dimensions IS NOT NULL)
   ),
-  CONSTRAINT rule_chunks_version_key_unique UNIQUE (game_id, corpus_version, chunk_key)
+  CONSTRAINT rule_chunks_document_key_unique UNIQUE (rule_document_id, chunk_key),
+  CONSTRAINT rule_chunks_document_index_unique UNIQUE (rule_document_id, chunk_index)
 );
-CREATE INDEX rule_chunks_game_version_idx
-  ON rule_chunks (game_id, corpus_version);
+CREATE INDEX rule_chunks_game_document_idx
+  ON rule_chunks (game_id, rule_document_id);
 CREATE INDEX rule_chunks_search_vector_idx
   ON rule_chunks USING gin (search_vector);
+CREATE INDEX rule_chunks_embedding_model_idx
+  ON rule_chunks (embedding_model)
+  WHERE embedding IS NOT NULL;
 
 CREATE TABLE user_games (
   user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -151,7 +203,7 @@ CREATE TABLE consents (
   id uuid PRIMARY KEY,
   user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   purpose text NOT NULL
-    CHECK (purpose IN ('ai_prompt_processing', 'personalization', 'analytics')),
+    CHECK (purpose IN ('ai_prompt_processing', 'personalization', 'history_chat', 'analytics')),
   policy_version text NOT NULL CHECK (length(trim(policy_version)) > 0),
   granted_at timestamptz NOT NULL DEFAULT now(),
   withdrawn_at timestamptz,
@@ -188,8 +240,9 @@ CREATE TABLE messages (
   id uuid PRIMARY KEY,
   chat_session_id uuid NOT NULL REFERENCES chat_sessions(id) ON DELETE CASCADE,
   sequence_no integer NOT NULL CHECK (sequence_no > 0),
-  role text NOT NULL CHECK (role IN ('user', 'assistant')),
+  role text NOT NULL CHECK (role IN ('user', 'assistant', 'tool')),
   content text NOT NULL CHECK (length(trim(content)) > 0),
+  tool_name text,
   provider text,
   model text,
   citations jsonb NOT NULL DEFAULT '[]'::jsonb
@@ -197,6 +250,10 @@ CREATE TABLE messages (
   prompt_tokens integer CHECK (prompt_tokens >= 0),
   completion_tokens integer CHECK (completion_tokens >= 0),
   created_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT messages_tool_name_check CHECK (
+    (role = 'tool' AND tool_name IS NOT NULL AND length(trim(tool_name)) > 0)
+    OR (role <> 'tool' AND tool_name IS NULL)
+  ),
   UNIQUE (chat_session_id, sequence_no)
 );
 CREATE INDEX messages_session_created_idx
@@ -252,3 +309,5 @@ CREATE TABLE eval_questions (
 CREATE INDEX eval_questions_game_type_idx
   ON eval_questions (game_id, question_type)
   WHERE active;
+
+COMMIT;

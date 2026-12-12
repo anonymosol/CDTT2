@@ -1,6 +1,8 @@
 # PostgreSQL data model
 
-This is the first persistence schema for the 13 entities in `docs/SPEC.md`.
+This is the first persistence schema for the 13 entities in `docs/SPEC.md`,
+plus `rule_documents`, which records the provenance and lifecycle of RAG source
+files.
 It targets PostgreSQL 13 and requires the `pgvector` extension for `rule_chunks.embedding`.
 The reversible SQL migration is in `backend/src/db/migrations/`.
 
@@ -12,29 +14,43 @@ The reversible SQL migration is in `backend/src/db/migrations/`.
 | `games` | One catalog entry, keyed by its existing slug such as `ti-len`; metadata and publication state. | Referenced by mechanics, rules, shelves, plays, chats, feedback and evaluation |
 | `mechanics` | Controlled vocabulary of game mechanics. | Many-to-many with games |
 | `game_mechanics` | One mechanic assignment per game, including display ordering and primary marker. | Join table for `games` and `mechanics` |
-| `rule_chunks` | One citable section/chunk from a permitted rules source and a version of that game's corpus. | Belongs to a game; can be cited by messages/feedback |
+| `rule_documents` | One version of a logical, permitted rules file; stores source/license provenance, hash, ingestion state and whether it is active. | Belongs to a game; parent of chunks |
+| `rule_chunks` | One citable section/chunk from one rules document version. | Belongs to the matching game and document; can be cited by messages/feedback |
 | `user_games` | One user's independent status/rating/note for one game. Status flags intentionally are not mutually exclusive. | Composite key `(user_id, game_id)` |
 | `play_sessions` | One recorded play occurrence for an authenticated user and game. | Belongs to a user and game |
 | `taste_profiles` | One current structured preference profile per user; JSON is versioned and validated by the API. | One-to-one with user |
 | `consents` | Durable, purpose-specific consent grant; withdrawal timestamps preserve the prior grant record. | Belongs to a user; may be referenced by a persisted chat |
 | `chat_sessions` | One persisted conversation for an authenticated user. Guest requests can still be served without persisting chat history. | Belongs to user; optional game and consent |
-| `messages` | Ordered user/assistant turns. Citations are stored as a JSON array containing stable chunk IDs and display-ready source/section fields. | Belongs to chat session |
+| `messages` | Ordered user, assistant, or tool turns. Citations are stored as a JSON array containing stable chunk IDs and display-ready source/section fields. | Belongs to chat session |
 | `feedback` | A user or guest report about an answer, game or rule chunk; admin workflow status. | Optional references to user, game, message and chunk |
 | `eval_questions` | Versioned evaluation fixture imported from `eval/questions.json`; permits a null game for out-of-catalog questions. | Optional game reference |
 
 ## Relationship overview
 
 ```text
+games 1---* rule_documents 1---* rule_chunks
 users 1---* user_games *---1 games
 users 1---* play_sessions *---1 games
 users 1---1 taste_profiles
 users 1---* consents
 users 1---* chat_sessions 1---* messages
-games 1---* rule_chunks
 games *---* mechanics (through game_mechanics)
 games 1---* eval_questions
 messages/rule_chunks/games/users 1---* feedback (all feedback links optional)
 ```
+
+`rule_documents` uses `(game_id, document_key)` to identify a logical source
+and `document_version` to identify its revision. `file_sha256` makes repeated
+imports idempotent. `source_format` is `markdown` or `pdf`; Markdown must have
+`page_count = NULL`, while PDF ingestion records a real positive page count.
+At most one version of a logical document can be active. A failed staging
+version is never activated and does not replace the previous active version.
+
+`rule_chunks` references both `rule_document_id` and `game_id` through a
+composite foreign key so chunks cannot be attached to a document for another
+game. `page` is nullable; `section` is the canonical citation anchor for the
+team-authored Markdown rules. Embedding model and dimensions are stored beside
+the vector and must be checked by the application before comparing vectors.
 
 Hard deletion of a user cascades their private shelf, play history, taste profile,
 consents, chats and messages. Feedback authored by that user is retained with
@@ -49,12 +65,15 @@ not silently disappear.
    transaction. Keep source attribution with catalog metadata. The importer
    must normalize the CSV genre separator and use the exact genre vocabulary
    from `data/README.md`.
-2. **Rules ingestion:** verify permission/license metadata, split documents by
-   numbered section, compute a stable `content_sha256`, and insert chunks under
-   a new `corpus_version`. Generate embeddings only on the backend. Do not
-   overwrite old versions until the new corpus is validated; deactivate/remove
-   old chunks only in a deliberate transaction. Citations use `section`, not
-   invented page numbers.
+2. **Rules ingestion:** verify permission/license metadata, create a staging
+   `rule_documents` row with `status = 'processing'` and `is_active = false`,
+   split content by section, compute hashes, and insert chunks. Markdown
+   citations use `section` and `page = NULL`; only a source with real physical
+   pages may populate `page`. Generate embeddings only on the backend. After
+   validating all chunks, activate the new document version and deactivate the
+   previous version with the same `(game_id, document_key)` in one transaction.
+   On failure, mark the staging document failed while keeping the previous
+   active version untouched.
 3. **Account creation:** normalize email before insert and hash passwords in
    the application (Argon2id recommended). The database uniqueness index on
    `lower(email)` handles concurrent duplicates. External login identity is
@@ -69,15 +88,16 @@ not silently disappear.
    user preferences, shelf signals and play history; mark `profile_source`
    (`user`, `derived`, or `mixed`) and update it atomically. Recommendation
    hard filters remain authoritative regardless of profile/LLM output.
-7. **Consent and AI chat:** no database record means no durable account
-   consent. A new consent grant creates a row; withdrawal sets its
-   `withdrawn_at`. Before sending a prompt to an external provider, the service
-   must verify the active `ai_prompt_processing` consent for that same user.
-   The existing API request's explicit `privacyConsent: true` remains a
-   per-request gate; do not silently replace it with a database lookup. Guest
-   requests can use per-request consent but should not persist prompt/message
-   content. If API consent behavior changes, update and review
-   `docs/openapi.yaml` with the team first.
+7. **Consent and AI chat:** consent is purpose-specific, with distinct
+   `ai_prompt_processing`, `personalization`, `history_chat`, and `analytics`
+   purposes. A new grant creates a row; withdrawal sets `withdrawn_at`.
+   Before sending a prompt to an external provider, the service must apply the
+   per-request consent gate defined by OpenAPI and, for an account, verify any
+   required active durable consent for that same user. Do not infer consent for
+   one purpose from another. Guest requests may be processed with explicit
+   request consent but must not persist prompt/message content. Persisted chat
+   requires authentication and active history consent. If consent behavior
+   changes, update and review `docs/openapi.yaml` with the team first.
 8. **Chat turn:** persist the user message, assistant response and citations
    together only after response validation. Increment `sequence_no` under a
    transaction/row lock so concurrent requests cannot duplicate turn numbers.
@@ -93,20 +113,24 @@ not silently disappear.
 
 ## PostgreSQL and vector search notes
 
-- Install `pgvector` on the PostgreSQL 13 server before applying the migration.
+- The core schema contains 14 tables: the 13 entities from `docs/SPEC.md` plus
+  `rule_documents`. Install `pgvector` on the PostgreSQL 13 server before
+  applying the migration.
   The migration creates the extension but the database role may need an
   administrator to install it first.
 - `embedding` uses pgvector's unconstrained `vector` type so the schema does
   not assume an embedding model or vector dimension that the project has not
-  selected. Store the exact model in `embedding_model`; never compare vectors
-  produced by different models.
+  selected. Store `embedding_model` and `embedding_dimensions`; never compare
+  vectors produced by different models or dimensions. Validate the returned
+  vector dimension in the application before persistence and search.
 - No ANN index is created yet. With the current small rules corpus, exact
   search is sufficient. After selecting and pinning one embedding model and
   dimensions, add a matching HNSW/IVFFlat index and benchmark it before
   changing retrieval behavior.
 - `search_vector` has a PostgreSQL full-text GIN index as a lexical retrieval
-  baseline. The `simple` dictionary avoids English stemming assumptions; the
-  application should still normalize Vietnamese queries and evaluate recall.
+  baseline. The `simple` dictionary avoids English stemming assumptions. Do
+  not mark a mutable `unaccent` wrapper as immutable merely to build an index;
+  test Vietnamese diacritic behavior and index rebuild requirements first.
 - JSONB is used only for evolving preference/citation payloads. Validate its
   shape in TypeScript at runtime; it is not a substitute for relational keys.
 
@@ -114,9 +138,10 @@ not silently disappear.
 
 Apply the `.up.sql` migration once using a dedicated migration role and
 `ON_ERROR_STOP`; retain the matching `.down.sql` for rollback in development.
-The down migration removes project tables but intentionally leaves the
-`vector` extension installed because extensions can be shared by other
-schemas. Back up the database before production migrations.
+The down migration removes project tables in dependency order but intentionally
+leaves the `vector` extension installed because extensions can be shared by
+other schemas. Back up the database before production migrations. The migration
+has not been validated against a running PostgreSQL server in this workspace.
 
 The schema is not yet wired to an Express database client, repository layer,
 migration runner, authentication/session middleware, API endpoints, catalog
