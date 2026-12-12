@@ -168,8 +168,10 @@ docker compose exec -T database sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USE
 The schema smoke test runs in a transaction and rolls back its fixture rows.
 `docker compose down` stops the stack but preserves the named database volume.
 Do not use `down -v` unless you intend to delete the local database.
-The backend is not yet connected to this database; the service is currently a
-development/test environment.
+Compose passes the database connection settings to the backend container.
+The backend currently validates these settings but does not yet perform
+database queries or persist application data; this remains a development/test
+database.
 
 ## Configuration
 
@@ -180,6 +182,11 @@ development/test environment.
 | `FRONTEND_ORIGIN` | Backend | Allowed browser origin |
 | `OPENAI_API_KEY` | Backend only | Enables natural-language preference parsing |
 | `OPENAI_MODEL` | Backend only | OpenAI chat-completions model |
+| `DATABASE_HOST` | Backend | PostgreSQL host (`database` in Compose) |
+| `DATABASE_PORT` | Backend | PostgreSQL port (`5432` in Compose, `5433` on the host by default) |
+| `DATABASE_NAME` | Backend | PostgreSQL database name |
+| `DATABASE_USER` | Backend | PostgreSQL role |
+| `DATABASE_PASSWORD` | Backend | PostgreSQL password; keep it in ignored `.env` |
 | `POSTGRES_DB` | Docker Compose | PostgreSQL database name |
 | `POSTGRES_USER` | Docker Compose | PostgreSQL application role |
 | `POSTGRES_PASSWORD` | Docker Compose | Local PostgreSQL password; keep it in ignored `.env` |
