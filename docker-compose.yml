@@ -30,13 +30,23 @@ services:
       NODE_ENV: production
       PORT: 3000
       FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:8080}
+      LLM_PROVIDER: ${LLM_PROVIDER:-openai}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL_FAST: ${LLM_MODEL_FAST:-${OPENAI_MODEL:-gpt-4o-mini}}
+      LLM_MODEL_EMBED: ${LLM_MODEL_EMBED:-${OPENAI_EMBEDDING_MODEL:-text-embedding-3-small}}
+      EMBED_DIM: ${EMBED_DIM:-${OPENAI_EMBEDDING_DIMENSIONS:-1536}}
+      LLM_TIMEOUT_MS: ${LLM_TIMEOUT_MS:-20000}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+      OPENAI_EMBEDDING_MODEL: ${OPENAI_EMBEDDING_MODEL:-text-embedding-3-small}
+      OPENAI_EMBEDDING_DIMENSIONS: ${OPENAI_EMBEDDING_DIMENSIONS:-1536}
       DATABASE_HOST: database
       DATABASE_PORT: 5432
       DATABASE_NAME: ${POSTGRES_DB:-boardgame_advisor}
       DATABASE_USER: ${POSTGRES_USER:-boardgame_app}
       DATABASE_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in root .env}
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-3000}:3000"
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
