@@ -8,7 +8,7 @@ import { ErrorState, GameCover, Loading, PageIntro, Rating } from '../components
 
 export function Onboarding() {
   const resource = useResource((signal) => api.games({ weight: 2 }, signal), 'onboarding');
-  const { records, update, notify, sessionLoading, shelfLoading, notice } = useApp();
+  const { records, update, notify, sessionLoading, shelfLoading, shelfError } = useApp();
   const [pending, setPending] = useState<string>();
   async function save(gameId: string, patch: { played?: boolean; rating?: number | null }) {
     setPending(gameId);
@@ -48,7 +48,7 @@ export function Onboarding() {
                   <p>{game.tagline}</p>
                   <button
                     className={`button ${record?.played ? 'primary' : 'secondary'}`}
-                    disabled={!!pending || sessionLoading || shelfLoading || !!notice}
+                    disabled={!!pending || sessionLoading || shelfLoading || !!shelfError}
                     aria-pressed={record?.played ?? false}
                     onClick={() => void save(game.id, { played: !record?.played })}
                   >

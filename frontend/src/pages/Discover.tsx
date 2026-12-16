@@ -10,11 +10,12 @@ import {
   X,
 } from 'lucide-react';
 import { api, type Filters } from '../api/client';
+import { genreLabels } from '../api/catalog';
+import { isDemo } from '../api/models';
 import { useResource } from '../hooks/useResource';
 import { EmptyState, ErrorState, GameCard, Loading } from '../components/ui';
 
-const genreOptions = [
-  'Tất cả',
+const demoGenres = [
   'Hợp tác',
   'Gia đình',
   'Chiến thuật',
@@ -22,6 +23,10 @@ const genreOptions = [
   'Suy luận',
   'Nhẹ nhàng',
   'Sáng tạo',
+];
+const genreOptions = [
+  ['', 'Tất cả'],
+  ...(isDemo ? demoGenres.map((label) => [label, label]) : genreLabels),
 ];
 function numeric(value: string | null, max = Infinity) {
   const parsed = Number(value);
@@ -33,12 +38,12 @@ export function Discover() {
     () => window.matchMedia('(min-width: 521px)').matches,
   );
   const [draft, setDraft] = useState({ q: '', players: '', time: '', weight: '' });
-  const page = Math.floor(numeric(params.get('page')) ?? 1);
+  const page = Math.max(1, Math.floor(numeric(params.get('page')) ?? 1));
   const genre = params.get('genre') || '';
   const filters: Filters = {
     q: params.get('q') || undefined,
     players: numeric(params.get('players'), 20),
-    time: numeric(params.get('time')),
+    time: numeric(params.get('time'), 1440),
     weight: numeric(params.get('weight'), 5),
     genre: genre || undefined,
     page,
@@ -205,14 +210,14 @@ export function Discover() {
         </form>
         <div className="collection-toolbar">
           <div className="genre-tabs" role="group" aria-label="Lọc thể loại">
-            {genreOptions.map((option, index) => (
+            {genreOptions.map(([value, label]) => (
               <button
-                key={option}
-                className={(index === 0 ? !genre : genre === option) ? 'selected' : ''}
-                aria-pressed={index === 0 ? !genre : genre === option}
-                onClick={() => changeParam('genre', index ? option : '')}
+                key={value}
+                className={genre === value ? 'selected' : ''}
+                aria-pressed={genre === value}
+                onClick={() => changeParam('genre', value)}
               >
-                {option}
+                {label}
               </button>
             ))}
           </div>

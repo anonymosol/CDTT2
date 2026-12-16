@@ -18,3 +18,15 @@ it('rejects invalid ratings without overwriting the saved record', async () => {
   await expect(guestStore.save({ ...emptyRecord('dao-may'), rating: 8 })).rejects.toThrow();
   expect((await guestStore.all())[0].rating).toBe(3);
 });
+
+it('removes the merged snapshot while keeping local changes from another tab', async () => {
+  const unchanged = { ...emptyRecord('another'), wishlist: true };
+  const original = { ...emptyRecord('dao-may'), rating: 3 };
+  const edited = { ...original, notes: 'Lưu từ tab khác' };
+  await guestStore.save(unchanged);
+  await guestStore.save(edited);
+
+  await guestStore.removeMerged([unchanged, original]);
+
+  expect(await guestStore.all()).toEqual([edited]);
+});

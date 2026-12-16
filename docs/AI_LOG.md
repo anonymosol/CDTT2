@@ -211,3 +211,15 @@ lưu prompt/output/diff và kiểm chứng vào mục riêng. Không sửa tên 
      đè data.json (tracked trên nhánh frontend) — phải materialize dữ liệu
      bằng `git show` với đường dẫn tuyệt đối rồi chạy generator tại chỗ.
 - **Thời gian:** với AI khoảng 1 giờ; tự làm ước tính 1 ngày.
+
+## 2026-12-16 — Sửa Kệ game và tích hợp API Khám phá (Thành viên 3)
+
+- Công cụ sử dụng là Codex. Yêu cầu là sửa ba lỗi Kệ game và tích hợp frontend
+  với API hiện có trên nhánh riêng.
+- Tách trạng thái tải kệ khỏi cảnh báo phiên. Chặn cập nhật khi kệ tài khoản tải
+  thất bại, cho thử tải lại kệ và khôi phục IndexedDB khi API phiên gặp lỗi.
+- Dùng hợp đồng OpenAPI chung cho kho game và gợi ý ở chế độ live. Kiểm tra
+  thời điểm gửi consent, cấu trúc kết quả và lỗi hạn mức.
+- Kiểm chứng bằng Vitest, Playwright và trình duyệt nối Express cục bộ. Lượt
+  kiểm chứng kết nối thay nhà cung cấp LLM bằng phản hồi mô phỏng và đọc kho CSV
+  thật. Chưa đo thời gian so với tự làm.

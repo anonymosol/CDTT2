@@ -76,6 +76,7 @@ export function Layout() {
     merge,
     dismissMerge,
     notice,
+    shelfError,
     toast,
     logout,
     notify,
@@ -245,13 +246,13 @@ export function Layout() {
             nối mạng.
           </div>
         )}
-        {notice && (
+        {(notice || (shelfError && location.pathname !== '/library')) && (
           <div className="network-notice" role="alert">
-            {notice}
+            {shelfError || notice}
             <button className="text-button" onClick={() => void reload()}>
               Thử kết nối lại
             </button>
-            <Link to="/login">Đăng nhập</Link>
+            {!user && <Link to="/login">Đăng nhập</Link>}
           </div>
         )}
         <main id="main-content" tabIndex={-1}>

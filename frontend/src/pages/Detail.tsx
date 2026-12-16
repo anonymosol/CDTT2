@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { ArrowLeft, BookmarkPlus, Check, Compass, Users } from 'lucide-react';
 import { api } from '../api/client';
+import { genreLabels } from '../api/catalog';
 import { useResource } from '../hooks/useResource';
 import { useApp } from '../store/AppProvider';
 import { ErrorState, GameCover, GameMeta, Loading } from '../components/ui';
@@ -12,7 +13,7 @@ export function Detail() {
   const { gameId = '' } = useParams();
   const resource = useResource((signal) => api.game(gameId, signal), gameId);
   const [editing, setEditing] = useState(false);
-  const { records, sessionLoading, shelfLoading, notice } = useApp();
+  const { records, sessionLoading, shelfLoading, shelfError } = useApp();
   const record = records.find((item) => item.gameId === gameId);
   if (resource.loading) return <Loading label="Đang mở chiếc hộp…" />;
   if (resource.error || !resource.data)
@@ -35,7 +36,7 @@ export function Detail() {
       <div className="detail-grid">
         <GameCover game={game} className="detail-cover" />
         <section className="detail-copy">
-          <span className="eyebrow">{game.genres?.join(' · ') || 'KHÁM PHÁ BOARDGAME'}</span>
+          <span className="eyebrow">{game.genres?.map((genre) => genreLabels.get(genre) ?? genre).join(' · ') || 'KHÁM PHÁ BOARDGAME'}</span>
           <h1>{game.name}</h1>
           <p className="detail-tagline">{game.tagline}</p>
           <GameMeta game={game} />
@@ -67,7 +68,7 @@ export function Detail() {
           <div className="detail-actions">
             <button
               className="button primary"
-              disabled={sessionLoading || shelfLoading || !!notice}
+              disabled={sessionLoading || shelfLoading || !!shelfError}
               onClick={() => setEditing(true)}
             >
               <BookmarkPlus size={18} />

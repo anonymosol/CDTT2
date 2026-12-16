@@ -13,6 +13,7 @@ const examples = [
 export function Recommend() {
   const [query, setQuery] = useState('');
   const [submitted, setSubmitted] = useState('');
+  const [consent, setConsent] = useState(false);
   const [excludePlayed, setExcludePlayed] = useState(true);
   const [result, setResult] = useState<Recommendations>();
   const [error, setError] = useState('');
@@ -25,6 +26,10 @@ export function Recommend() {
     if (loading) return;
     if (query.trim().length < 3 || query.trim().length > 1000) {
       setError('Hãy mô tả nhu cầu từ 3 đến 1.000 ký tự.');
+      return;
+    }
+    if (!isDemo && !consent) {
+      setError('Hãy đồng ý gửi nội dung yêu cầu đến dịch vụ AI.');
       return;
     }
     request.current?.abort();
@@ -41,6 +46,7 @@ export function Recommend() {
           .filter((record) => record.disliked || (excludePlayed && record.played))
           .map((record) => record.gameId),
         controller.signal,
+        consent,
       );
       if (!controller.signal.aborted) setResult(response);
     } catch (error) {
@@ -85,7 +91,7 @@ export function Recommend() {
             <button
               className="button primary"
               type="submit"
-              disabled={loading || query.trim().length < 3}
+              disabled={loading || query.trim().length < 3 || (!isDemo && !consent)}
             >
               {loading ? 'Đang tìm game…' : 'Tìm game phù hợp'}
               <Send size={16} />
@@ -99,6 +105,16 @@ export function Recommend() {
             />
             Ẩn game đã chơi; luôn loại game đã đánh dấu không thích
           </label>
+          {!isDemo && (
+            <label className="checkbox-label">
+              <input
+                type="checkbox"
+                checked={consent}
+                onChange={(event) => setConsent(event.target.checked)}
+              />
+              Tôi đồng ý gửi nội dung yêu cầu đến dịch vụ AI để nhận gợi ý
+            </label>
+          )}
         </form>
         <div className="example-chips">
           <span>Thử một ý tưởng:</span>
@@ -134,7 +150,7 @@ export function Recommend() {
               <h2>
                 {result.items.length ? 'Những lựa chọn đáng thử' : 'Mình thử đổi điều kiện nhé?'}
               </h2>
-              <p className="muted">{result.interpretation}</p>
+              {result.interpretation && <p className="muted">{result.interpretation}</p>}
             </div>
             <span className="result-mode">
               {result.mode === 'demo' ? 'Gợi ý mẫu' : 'Gợi ý từ dịch vụ'}

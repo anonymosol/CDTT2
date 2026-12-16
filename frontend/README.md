@@ -33,7 +33,13 @@ VITE_API_BASE_URL=
 ```
 
 Khởi động lại Vite. `/api` được proxy đến http://localhost:3000 trong dev.
-Khi backend chưa có endpoint, giao diện hiển thị lỗi kết nối hoặc lỗi API.
+Live đọc kho game và gửi yêu cầu gợi ý theo hợp đồng chung. Tìm theo từ khóa,
+lọc thể loại và phân trang chạy trên kết quả kho game trả về. Khi API chi tiết
+trả 404, frontend tra ID trong kho. Gợi ý bằng câu tự nhiên cần người dùng xác
+nhận gửi nội dung và cần backend có cấu hình nhà cung cấp AI.
+
+Khi chưa kiểm tra được phiên, trình duyệt dùng kệ khách trong IndexedDB. Các
+thao tác cập nhật tài khoản chỉ khả dụng sau khi tải được kệ tài khoản.
 `frontend/openapi.discovery.yaml` tham chiếu schema Game trong `docs/openapi.yaml`
 và mô tả các API của bản thử MSW để nhóm backend duyệt.
 Nếu gọi backend ở origin khác, đặt `VITE_API_BASE_URL` và cấu hình cookie/CORS,
@@ -62,8 +68,7 @@ npm run test:e2e
 npm run build
 ```
 
-Kiểu API được sinh từ `openapi.discovery.yaml` và lưu trong `src/api/schema.d.ts`.
-Không sửa tệp sinh tự động. Zod kiểm tra phản hồi ở thời điểm chạy.
+Kiểu cho API công khai được sinh từ hợp đồng chung trong docs/openapi.yaml. Kiểu cho MSW và các API tài khoản dự thảo được sinh từ frontend/openapi.discovery.yaml. Zod kiểm tra phản hồi ở thời điểm chạy.
 Playwright chạy các tình huống trên desktop và viewport di động Chromium.
 Đây là mô phỏng viewport, chưa thay thế kiểm tra trên điện thoại thật/Safari.
 
