@@ -223,3 +223,12 @@ lưu prompt/output/diff và kiểm chứng vào mục riêng. Không sửa tên 
 - Kiểm chứng bằng Vitest, Playwright và trình duyệt nối Express cục bộ. Lượt
   kiểm chứng kết nối thay nhà cung cấp LLM bằng phản hồi mô phỏng và đọc kho CSV
   thật. Chưa đo thời gian so với tự làm.
+
+## 2026-12-16 — Xử lý npm audit của frontend trong PR #18
+
+- Dùng Codex để truy nguyên lỗi CI, nâng Vitest lên 4.1.12 và cập nhật các
+  dependency lint trong phạm vi major hiện tại.
+- Giữ Vite PWA và Workbox ở phiên bản cũ. Ghi đè riêng glob của Workbox lên
+  14.0.9 vì dải phiên bản Workbox khai báo chưa chứa bản vá.
+- Giữ bước npm audit trong CI. So sánh lockfile trước và sau rồi kiểm tra lại
+  với Node.js 22.
