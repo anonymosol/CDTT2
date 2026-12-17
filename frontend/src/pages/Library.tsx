@@ -17,7 +17,7 @@ import {
 import { ShelfEditor } from '../components/ShelfEditor';
 
 export function Library() {
-  const { records, user, shelfLoading, sessionLoading, notice } = useApp();
+  const { records, user, shelfLoading, sessionLoading, shelfError, reload } = useApp();
   const [filter, setFilter] = useState<ShelfFlag | 'all'>('all');
   const [editing, setEditing] = useState<Game>();
   const active = records.filter(isActiveRecord);
@@ -96,8 +96,10 @@ export function Library() {
       </div>
       {sessionLoading || shelfLoading || resource.loading ? (
         <Loading label="Đang sắp lại kệ game…" />
-      ) : resource.error || notice ? (
-        <ErrorState message={resource.error || notice} retry={resource.reload} />
+      ) : shelfError ? (
+        <ErrorState message={shelfError} retry={() => void reload()} />
+      ) : resource.error ? (
+        <ErrorState message={resource.error} retry={resource.reload} />
       ) : active.length === 0 ? (
         <EmptyState
           title="Kệ game đang chờ chiếc hộp đầu tiên"

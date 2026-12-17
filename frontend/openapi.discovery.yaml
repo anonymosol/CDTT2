@@ -3,8 +3,8 @@ info:
   title: Boardgame Advisor API
   version: 0.2.0
   description: >-
-    Discovery contract draft for local MSW and type generation. GET /api/games
-    retains the shared array response. Review this draft with the backend owners.
+    Discovery contract draft for local MSW and accounts. Live catalog and
+    recommendation types are generated from docs/openapi.yaml.
 servers:
   - url: http://localhost:3000
 paths:

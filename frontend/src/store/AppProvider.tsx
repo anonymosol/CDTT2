@@ -10,6 +10,7 @@ type Context = {
   records: UserGame[];
   guestsToMerge: UserGame[];
   notice: string;
+  shelfError: string;
   toast: string;
   update: (gameId: string, patch: Partial<Omit<UserGame, 'gameId'>>) => Promise<void>;
   authenticate: (
@@ -20,22 +21,25 @@ type Context = {
   merge: () => Promise<void>;
   dismissMerge: () => void;
   notify: (message: string) => void;
-  clearNotice: () => void;
   reload: () => Promise<void>;
 };
+type Shelf = { status: 'loading' | 'ready' | 'error'; records: UserGame[]; error?: string };
+
 const AppContext = createContext<Context | null>(null);
 export function AppProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [sessionLoading, setSessionLoading] = useState(true);
-  const [shelfLoading, setShelfLoading] = useState(true);
-  const [records, setRecords] = useState<UserGame[]>([]);
+  const [shelf, setShelf] = useState<Shelf>({ status: 'loading', records: [] });
+  const currentShelf = useRef(shelf);
+  function publishShelf(next: Shelf) {
+    currentShelf.current = next;
+    setShelf(next);
+  }
   const [guestsToMerge, setGuestsToMerge] = useState<UserGame[]>([]);
   const [notice, setNotice] = useState('');
   const [toast, setToast] = useState('');
   const epoch = useRef(0);
   const locked = useRef(new Set<string>());
-  const currentRecords = useRef(records);
-  currentRecords.current = records;
   const notify = (message: string) => setToast(message);
   useEffect(() => {
     if (!toast) return;
@@ -43,35 +47,57 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => clearTimeout(timer);
   }, [toast]);
   async function loadShelf(account: User | null, generation: number) {
-    setShelfLoading(true);
+    if (generation !== epoch.current) return;
+    publishShelf({ status: 'loading', records: [] });
     try {
-      const next = account ? await api.shelf() : await guestStore.all();
-      if (generation === epoch.current) setRecords(next);
-    } finally {
-      if (generation === epoch.current) setShelfLoading(false);
+      const records = account ? await api.shelf() : await guestStore.all();
+      if (generation === epoch.current) publishShelf({ status: 'ready', records });
+      return generation === epoch.current;
+    } catch (error) {
+      if (generation !== epoch.current) return;
+      if (account && error instanceof ApiError && error.status === 401) {
+        await useGuestShelf(generation, 'Phiên đã hết hạn. Bạn đang dùng kệ khách.');
+        return;
+      }
+      publishShelf({ status: 'error', records: [], error: errorMessage(error) });
     }
   }
+
+  async function useGuestShelf(generation: number, message = '') {
+    if (generation !== epoch.current) return;
+    setUser(null);
+    setGuestsToMerge([]);
+    setNotice(message);
+    await loadShelf(null, generation);
+  }
+
+  async function loadAccountShelf(account: User, generation: number) {
+    if (generation !== epoch.current) return;
+    setUser(account);
+    setGuestsToMerge([]);
+    if (!(await loadShelf(account, generation))) return;
+    try {
+      const guest = (await guestStore.all()).filter(isActiveRecord);
+      if (generation === epoch.current) setGuestsToMerge(guest);
+    } catch {
+      if (generation === epoch.current) setNotice('Chưa đọc được kệ khách để gộp vào tài khoản.');
+    }
+  }
+
   async function reload() {
+    if (locked.current.size) return;
     const generation = ++epoch.current;
+    publishShelf({ status: 'loading', records: [] });
     setSessionLoading(true);
     setNotice('');
     try {
       const account = await api.me();
-      if (generation !== epoch.current) return;
-      setUser(account);
-      setRecords([]);
-      await loadShelf(account, generation);
-      if (account) {
-        const guest = (await guestStore.all()).filter(isActiveRecord);
-        if (generation === epoch.current) setGuestsToMerge(guest);
-      }
-    } catch (error) {
-      if (generation === epoch.current) setNotice(errorMessage(error));
+      if (account) await loadAccountShelf(account, generation);
+      else await useGuestShelf(generation);
+    } catch {
+      await useGuestShelf(generation, 'Chưa kiểm tra được phiên đăng nhập. Bạn đang dùng kệ khách.');
     } finally {
-      if (generation === epoch.current) {
-        setSessionLoading(false);
-        setShelfLoading(false);
-      }
+      if (generation === epoch.current) setSessionLoading(false);
     }
   }
   useEffect(() => {
@@ -81,30 +107,31 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
   }, []);
   async function update(gameId: string, patch: Partial<Omit<UserGame, 'gameId'>>) {
-    if (sessionLoading || shelfLoading) throw new Error('Kệ đang tải, vui lòng thử lại.');
+    if (currentShelf.current.status !== 'ready') {
+      throw new ApiError('Hãy tải lại kệ trước khi lưu game.');
+    }
     if (locked.current.has(gameId)) return;
     locked.current.add(gameId);
     const generation = epoch.current;
     const next = {
-      ...(currentRecords.current.find((record) => record.gameId === gameId) ?? emptyRecord(gameId)),
+      ...(currentShelf.current.records.find((record) => record.gameId === gameId) ?? emptyRecord(gameId)),
       ...patch,
       gameId,
     };
     try {
-      if (user) await api.save(next);
+      let saved = next;
+      if (user) saved = await api.save(next);
       else await guestStore.save(next);
       if (generation === epoch.current) {
-        setRecords((previous) => [...previous.filter((record) => record.gameId !== gameId), next]);
+        const records = currentShelf.current.records.filter((record) => record.gameId !== gameId);
+        publishShelf({ status: 'ready', records: [...records, saved] });
         notify('Đã cập nhật kệ game của bạn.');
       }
     } catch (error) {
       if (error instanceof ApiError && error.status === 401 && generation === epoch.current) {
         const guestGeneration = ++epoch.current;
-        setUser(null);
-        setRecords([]);
-        setGuestsToMerge([]);
-        setNotice('Phiên đã hết hạn. Hãy đăng nhập lại để tiếp tục lưu game.');
-        await loadShelf(null, guestGeneration).catch(() => undefined);
+        await useGuestShelf(guestGeneration, 'Phiên đã hết hạn. Bạn đang dùng kệ khách.');
+        setSessionLoading(false);
       }
       throw error;
     } finally {
@@ -117,31 +144,27 @@ export function AppProvider({ children }: { children: ReactNode }) {
   ) {
     const account = await api.authenticate(mode, body);
     const generation = ++epoch.current;
-    setUser(account);
-    setRecords([]);
     setNotice('');
     setSessionLoading(false);
-    await loadShelf(account, generation);
-    setGuestsToMerge((await guestStore.all()).filter(isActiveRecord));
-    notify(`Chào ${account.name}, mừng bạn trở lại!`);
+    await loadAccountShelf(account, generation);
   }
   async function logout() {
     await api.logout();
     const generation = ++epoch.current;
-    setUser(null);
-    setRecords([]);
-    setGuestsToMerge([]);
-    setNotice('');
-    await loadShelf(null, generation);
-    notify('Bạn đã đăng xuất.');
+    await useGuestShelf(generation);
+    if (generation === epoch.current) {
+      setSessionLoading(false);
+      notify('Bạn đã đăng xuất.');
+    }
   }
   async function merge() {
     const generation = epoch.current;
     const merged = await api.merge(guestsToMerge);
     if (generation !== epoch.current) return;
-    // Clear only after the server acknowledges the idempotent merge.
-    await guestStore.clear();
-    setRecords(merged);
+    // A different tab may have updated the guest shelf since it was read.
+    await guestStore.removeMerged(guestsToMerge);
+    if (generation !== epoch.current) return;
+    publishShelf({ status: 'ready', records: merged });
     setGuestsToMerge([]);
     notify('Đã gộp kệ khách vào tài khoản.');
   }
@@ -150,8 +173,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       value={{
         user,
         sessionLoading,
-        shelfLoading,
-        records,
+        shelfLoading: shelf.status === 'loading',
+        shelfError: shelf.error ?? '',
+        records: shelf.records,
         guestsToMerge,
         notice,
         toast,
@@ -161,7 +185,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
         merge,
         dismissMerge: () => setGuestsToMerge([]),
         notify,
-        clearNotice: () => setNotice(''),
         reload,
       }}
     >

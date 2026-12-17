@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router';
 import { errorMessage } from '../api/client';
+import { genreLabels } from '../api/catalog';
 import { useApp } from '../store/AppProvider';
 import { shelfLabels, type Game, type ShelfFlag, type UserGame } from '../api/models';
 
@@ -156,7 +157,7 @@ export function GameMeta({ game }: { game: Game }) {
   );
 }
 export function GameCard({ game, reason }: { game: Game; reason?: string }) {
-  const { records, update, sessionLoading, shelfLoading, notice, notify } = useApp();
+  const { records, update, sessionLoading, shelfLoading, shelfError, notify } = useApp();
   const record = records.find((item) => item.gameId === game.id);
   const [saving, setSaving] = useState(false);
   async function save(patch: Partial<Omit<UserGame, 'gameId'>>) {
@@ -177,7 +178,7 @@ export function GameCard({ game, reason }: { game: Game; reason?: string }) {
         </Link>
       </div>
       <div className="card-content">
-        <div className="card-genre">{game.genres?.slice(0, 2).join(' · ') || 'Boardgame'}</div>
+        <div className="card-genre">{game.genres?.slice(0, 2).map((genre) => genreLabels.get(genre) ?? genre).join(' · ') || 'Boardgame'}</div>
         <h3>
           <Link to={`/games/${game.id}`}>{game.name}</Link>
         </h3>
@@ -187,7 +188,7 @@ export function GameCard({ game, reason }: { game: Game; reason?: string }) {
         <GameMeta game={game} />
         <fieldset
           className="mt-3 border-t border-[#e4e9df] pt-2"
-          disabled={saving || sessionLoading || shelfLoading || !!notice}
+          disabled={saving || sessionLoading || shelfLoading || !!shelfError}
           aria-busy={saving}
         >
           <legend className="sr-only">Kệ game cho {game.name}</legend>

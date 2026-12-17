@@ -1,8 +1,11 @@
 import createClient from 'openapi-fetch';
 import { z } from 'zod';
 import type { paths } from './schema';
+import type { paths as LivePaths } from './schema.live';
+import { genreLabels, liveCatalogSchema, liveRecommendationSchema, normalizeSearch } from './catalog';
 import {
   gameSchema,
+  isDemo,
   recommendationSchema,
   userGameSchema,
   userSchema,
@@ -24,13 +27,20 @@ const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL ||
   (import.meta.env.MODE === 'test' ? window.location.origin : '');
 
+function fetchWithTimeout(request: Request) {
+  const signal = timeoutSignal(request.signal);
+  return fetch(request, signal ? { signal } : {});
+}
+
 const client = createClient<paths>({
   baseUrl: API_BASE_URL,
   credentials: 'include',
-  fetch: (request) => {
-    const signal = timeoutSignal(request.signal);
-    return fetch(request, signal ? { signal } : {});
-  },
+  fetch: fetchWithTimeout,
+});
+const publicClient = createClient<LivePaths>({
+  baseUrl: API_BASE_URL,
+  credentials: 'omit',
+  fetch: fetchWithTimeout,
 });
 
 function timeoutSignal(signal?: AbortSignal | null): AbortSignal | undefined {
@@ -54,13 +64,20 @@ export class ApiError extends Error {
 type Result = { data?: unknown; error?: unknown; response: Response };
 function check<T>(result: Result, schema: z.ZodType<T>): T {
   if (!result.response.ok) {
-    const error = z
+    const flat = z
       .object({ message: z.string(), retryAfter: z.number().optional() })
       .safeParse(result.error);
+    const nested = z.object({ error: z.object({ message: z.string() }) }).safeParse(result.error);
+    const retryHeader = result.response.headers.get('Retry-After');
+    const retrySeconds = retryHeader && /^\d+$/.test(retryHeader) ? Number(retryHeader) : undefined;
+    const status = result.response.status;
+    const message = nested.success
+      ? nested.data.error.message
+      : 'Yêu cầu chưa thực hiện được. Vui lòng thử lại.';
     throw new ApiError(
-      error.success ? error.data.message : 'Yêu cầu chưa thực hiện được. Vui lòng thử lại.',
-      result.response.status,
-      error.success ? error.data.retryAfter : undefined,
+      flat.success ? flat.data.message : status === 429 ? 'Đã đạt giới hạn yêu cầu.' : message,
+      status,
+      (flat.success ? flat.data.retryAfter : undefined) ?? retrySeconds,
     );
   }
   const parsed = schema.safeParse(result.data);
@@ -83,6 +100,16 @@ export type Filters = {
   page?: number;
 };
 
+const PAGE_SIZE = 6;
+
+async function liveCatalog(filters: Filters, signal?: AbortSignal) {
+  const result = await publicClient.GET('/api/games', {
+    params: { query: { players: filters.players, maxDuration: filters.time, maxWeight: filters.weight } },
+    signal,
+  });
+  return check(result, liveCatalogSchema).items;
+}
+
 const BASE = `${API_BASE_URL.replace(/\/$/, '')}/api`;
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const signal = timeoutSignal(init?.signal);
@@ -101,6 +128,21 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   async games(filters: Filters = {}, signal?: AbortSignal) {
+    if (!isDemo) {
+      const catalog = await liveCatalog(filters, signal);
+      const keyword = normalizeSearch(filters.q?.trim() ?? '');
+      // The server has no text search or pagination. Some catalog rows also
+      // arrive with several genre codes in a single string.
+      const genre = normalizeSearch(filters.genre?.trim() ?? '');
+      const matches = catalog.filter((game) =>
+        normalizeSearch(game.name + ' ' + (game.description ?? '')).includes(keyword) &&
+        (!genre || game.genres.some((code) =>
+          code === genre || normalizeSearch(genreLabels.get(code) ?? code) === genre,
+        )),
+      );
+      const start = (Math.max(1, Math.floor(filters.page ?? 1)) - 1) * PAGE_SIZE;
+      return { items: matches.slice(start, start + PAGE_SIZE), total: matches.length, pageSize: PAGE_SIZE };
+    }
     const result = await client.GET('/api/games', { params: { query: filters }, signal });
     const items = check(result, z.array(gameSchema));
     const count = result.response.headers.get('X-Total-Count');
@@ -108,16 +150,37 @@ export const api = {
     return {
       items,
       total: count !== null && Number.isFinite(Number(count)) ? Number(count) : null,
-      pageSize: pageSize > 0 ? pageSize : 6,
+      pageSize: pageSize > 0 ? pageSize : PAGE_SIZE,
     };
   },
   async game(id: string, signal?: AbortSignal) {
-    return check(
-      await client.GET('/api/games/{id}', { params: { path: { id } }, signal }),
-      gameSchema,
-    );
+    const result = await client.GET('/api/games/{id}', {
+      params: { path: { id } },
+      credentials: isDemo ? 'include' : 'omit',
+      signal,
+    });
+    if (!isDemo && result.response.status === 404) {
+      const game = (await liveCatalog({}, signal)).find((item) => item.id === id);
+      if (game) return game;
+      throw new ApiError('Không tìm thấy boardgame này.', 404);
+    }
+    return check(result, gameSchema);
   },
-  async recommend(query: string, excludedIds: string[], signal?: AbortSignal) {
+  async recommend(query: string, excludedIds: string[], signal?: AbortSignal, consent = false) {
+    if (!isDemo) {
+      if (!consent) throw new ApiError('Hãy đồng ý gửi nội dung yêu cầu đến dịch vụ AI.');
+      const result = await publicClient.POST('/api/recommend', {
+        body: { prompt: query, privacyConsent: true, limit: 5 },
+        signal,
+      });
+      const { items } = check(result, liveRecommendationSchema);
+      const excluded = new Set(excludedIds);
+      return {
+        items: items.filter((game) => !excluded.has(game.id)).map(({ reason, ...game }) => ({ game, reason })),
+        mode: 'live' as const,
+        interpretation: '',
+      };
+    }
     return check(
       await client.POST('/api/recommend', { body: { query, excludedIds }, signal }),
       recommendationSchema,

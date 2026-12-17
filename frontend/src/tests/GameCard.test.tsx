@@ -11,7 +11,7 @@ const context = vi.hoisted(() => ({
   notify: vi.fn(),
   sessionLoading: false,
   shelfLoading: false,
-  notice: '',
+  shelfError: '',
 }));
 vi.mock('../store/AppProvider', () => ({ useApp: () => context }));
 beforeEach(() => {

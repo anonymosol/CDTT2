@@ -43,6 +43,21 @@ export const guestStore = {
   async save(record: UserGame) {
     await transaction('readwrite', (store) => store.put(userGameSchema.parse(record)));
   },
+  async removeMerged(records: UserGame[]) {
+    const sent = new Map(records.map((record) => [record.gameId, JSON.stringify(record)]));
+    await transaction('readwrite', (store) => {
+      const request = store.getAll();
+      request.addEventListener('success', () => {
+        for (const value of request.result) {
+          const current = userGameSchema.safeParse(value);
+          if (current.success && sent.get(current.data.gameId) === JSON.stringify(current.data)) {
+            store.delete(current.data.gameId);
+          }
+        }
+      });
+      return request;
+    });
+  },
   async clear() {
     await transaction('readwrite', (store) => store.clear());
   },
