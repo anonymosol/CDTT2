@@ -75,9 +75,11 @@ rules text and artwork are excluded from the imported data.
 ## ARATA cover previews for local development
 
 The table records the source image IDs recovered from the supplied downloads.
-The files in `frontend/src/assets/arata/` are local development assets.
-They are ignored by Git and omitted from production builds. Verify the reuse
-terms and attribution of each exact image before publishing or committing it.
+The image files directly in `frontend/src/assets/arata/` are ignored by Git
+and used by the development server. Add images cleared for redistribution to
+`frontend/src/assets/arata/published/` using the same filenames. The production
+build bundles that subdirectory. Record each published image's license,
+rights holder, and source here, and include any required attribution on the site.
 
 | Game ID | Local filename | BoardGameGeek image |
 |---------|----------------|---------------------|
@@ -96,3 +98,9 @@ terms and attribution of each exact image before publishing or committing it.
 | sagrada | `sagrada.webp` | [3516080](https://boardgamegeek.com/image/3516080) |
 | photosynthesis | `photosynthesis.webp` | [3444321](https://boardgamegeek.com/image/3444321) |
 | catan | `catan.webp` | [8635319](https://boardgamegeek.com/image/8635319) |
+
+The pages for [Sushi Go Party!](https://boardgamegeek.com/image/3274859/sushi-go-party),
+[Hanamikoji](https://boardgamegeek.com/image/2992533/hanamikoji), and
+[Photosynthesis](https://boardgamegeek.com/image/3444321/photosynthesis) mark the
+supplied images as all rights reserved. Obtain permission for those exact files
+or replace them with images licensed for redistribution.

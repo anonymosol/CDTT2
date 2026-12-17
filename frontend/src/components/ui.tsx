@@ -105,7 +105,12 @@ export function Modal({
     </dialog>
   );
 }
-// Enumerate filenames for the dev server without importing the image files into a build.
+const publishedArataCovers = import.meta.glob<string>(
+  '/src/assets/arata/published/*.{webp,jpg}',
+  { eager: true, import: 'default', query: '?url' },
+);
+
+// Enumerate preview filenames without importing them into a build.
 const localArataCovers = new Set(
   import.meta.env.DEV ? Object.keys(import.meta.glob('/src/assets/arata/*.{webp,jpg}')) : [],
 );
@@ -115,7 +120,12 @@ export function GameCover({ game, className = '' }: { game: Game; className?: st
   const localCover = import.meta.env.DEV
     ? [`${localPath}.webp`, `${localPath}.jpg`].find((path) => localArataCovers.has(path))
     : undefined;
-  const imageUrl = localCover ?? game.imageUrl;
+  const publishedPath = `/src/assets/arata/published/${game.id}`;
+  const publishedCover =
+    publishedArataCovers[`${publishedPath}.webp`] ??
+    publishedArataCovers[`${publishedPath}.jpg`];
+  const arataCover = publishedCover ?? localCover;
+  const imageUrl = arataCover ?? game.imageUrl;
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [imageUrl]);
   return (
@@ -125,7 +135,7 @@ export function GameCover({ game, className = '' }: { game: Game; className?: st
           src={imageUrl}
           alt={`Minh họa ${game.name}`}
           loading="lazy"
-          style={localCover ? { objectFit: 'contain' } : undefined}
+          style={arataCover ? { objectFit: 'contain' } : undefined}
           onError={() => setFailed(true)}
         />
       ) : (
