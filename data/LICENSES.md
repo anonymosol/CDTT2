@@ -3,29 +3,20 @@
 Record each game's metadata and rules source, its license or permission basis,
 attribution requirements, and the date it was checked.
 
-<<<<<<< HEAD
-There are currently no catalog records or rules documents in this repository.
-Do not treat an empty source table as permission to import third-party content.
-For catalog entries, record the primary source for factual fields and avoid
-copying descriptions, images, or rule text unless the source license permits it.
-=======
-**General basis (applies to every row below):**
+**Project source-record notes:**
 
-- Every game in this batch is a **traditional / public-domain game**. Game
-  rules as such (mechanics, procedures) are not copyrightable; what we must
-  not copy is *copyrighted expression* of rules (commercial rulebooks, boxed
-  manual text).
-- All rule documents in `data/rules/` are **written by the team in our own
-  wording**, using the cited article as factual reference. Wikipedia text is
-  CC BY-SA 4.0 — if we paraphrase wording beyond plain facts from it, the
-  rule document must link the source and keep the share-alike spirit.
-- On **2026-11-01** every rule document was reconciled directly against its
-  cited Wikipedia article. Where the product deliberately keeps a house rule
-  (or the source has several variants), the document labels it as a product
-  convention ("quy ước của sản phẩm") instead of presenting it as the
-  source's rule.
-- `games.csv` metadata (player counts, durations, difficulty) are facts.
->>>>>>> 3e3c540a83fbac87d868c812f8ce052905e1c51b
+- The source, license/permission basis, attribution requirements and check
+  date are recorded row-by-row below. Only ingest a local rules document when
+  its row identifies that exact `data/rules/<game-id>.md` file and source.
+- The project records that the included rule documents are team-written in
+  their own wording and were reconciled against the listed source articles on
+  2026-11-01. Follow each row's restrictions; this record is not a blanket
+  license for other documents or commercial rulebooks.
+- Wikipedia source text is CC BY-SA 4.0. Any reuse of expressive wording must
+  follow its attribution and share-alike terms.
+- Catalog metadata such as player counts, durations and difficulty is recorded
+  as factual data; do not copy descriptions, images or rule text unless the
+  source permits it.
 
 | Game | Material | Source | License / permission | Attribution / restrictions |
 |------|----------|--------|----------------------|----------------------------|
@@ -50,3 +41,33 @@ Article contents reconciled against rule documents: 2026-11-01.
 Do not add commercial rulebooks or other copyrighted rules text unless the
 project has permission to use and redistribute it. When a new game is added
 to `games.csv`, add its row here in the same pull request.
+
+## Commercial games selected from the ARATA collection
+
+The workbook supplied titles and difficulty estimates. The difficulty values are
+rounded to one decimal on the project's 1–5 scale. Their provider and date are
+unspecified in the workbook. Player counts and play times were checked against
+publisher or distributor sources on 2026-12-17. A single advertised play time
+is recorded in both duration columns. Genre tags use the project vocabulary.
+
+The batch uses factual metadata and original Vietnamese descriptions. The
+source links are references. The workbook, its inventory counts, rule links,
+rules text and artwork are excluded from the imported data.
+
+| Game | Workbook row (Game List) | Publisher / metadata source | Material and reuse |
+|------|-------------------------|-----------------------------|-------------------|
+| The Chameleon | 9 | [Big Potato](https://bigpotato.com.au/products/the-chameleon) | Factual metadata and original description only |
+| The Mind | 13 | [Pandasaurus Games](https://pandasaurusgames.com/products/the-mind) | Factual metadata and original description only |
+| Exploding Kittens | 15 | [Exploding Kittens](https://www.explodingkittens.com/products/exploding-kittens-original-edition) | Factual metadata and original description only |
+| Insider | 20 | [Oink Games](https://oinkgames.com/en/games/analog/insider/) | Factual metadata and original description only |
+| A Fake Artist Goes to New York | 25 | [Oink Games](https://oinkgames.com/en/games/analog/a-fake-artist-goes-to-new-york/) | Factual metadata and original description only |
+| Sushi Go Party! | 81 | [Gamewright](https://gamewright.com/product/Sushi-Go-Party) | Factual metadata and original description only |
+| Saboteur | 84 | [Gigamic](https://www.gigamic.com/jeux-de-bluff/63-saboteur-3421272100538.html) | Factual metadata and original description only |
+| SCOUT | 87 | [Oink Games](https://oinkgames.com/en/games/analog/scout/) | Factual metadata and original description only |
+| One Night Ultimate Werewolf | 90 | [Bézier Games](https://beziergames.com/collections/all-uw-titles/products/one-night-ultimate-werewolf) | Factual metadata and original description only |
+| King of Tokyo | 104 | [IELLO](https://iellogames.com/jeux/king-of-tokyo/) | Factual metadata and original description only |
+| Deception: Murder in Hong Kong | 115 | [Gen42 Games](https://www.gen42.com/product/deception-mhk/) | Factual metadata and original description only |
+| Hanamikoji | 137 | [EmperorS4](https://en.emperors4.com/game/hanamikoji) | Factual metadata and original description only |
+| Sagrada | 169 | [Floodgate Games](https://floodgate.games/products/sagrada) | Factual metadata and original description only |
+| Photosynthesis | 219 | [Blue Orange](https://blueorangegames.eu/en/games/photosynthesis/) and [publisher timing reference](https://www.blueorangegames.com/webroot/img/games/rules/0d34bfea9b65afb5e81a3fc5ef1adf80-Photosynthesis-Rules-US-v2-1.pdf#page=1) | Factual metadata and original description only |
+| CATAN | 223 | [CATAN](https://www.catan.com/catan) | Factual metadata and original description only |

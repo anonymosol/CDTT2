@@ -62,10 +62,10 @@ async function post(path: string, body: unknown) {
 }
 
 describe('game catalog', () => {
-  it('parses quoted CSV fields and separates genre values', () => {
+  it.each([';', '|'])('parses quoted CSV fields and splits genres on %s', (separator) => {
     const csv = [
       'id,name,players_min,players_max,play_time_min,play_time_max,weight,genres,description,source_url',
-      'a,"Game, One",2,4,20,40,2,strategy|family,"A ""quoted"" description",https://example.com/a',
+      `a,"Game, One",2,4,20,40,2,strategy${separator}family,"A ""quoted"" description",https://example.com/a`,
     ].join('\n');
 
     const [game] = parseGamesCsv(csv);

@@ -1,3 +1,4 @@
+import { genreLabels } from '../api/catalog';
 import type { Game, UserGame } from '../api/models';
 
 // Original fictional concepts, not facts about commercially published games.
@@ -201,6 +202,7 @@ export const normalize = (text: string) =>
     .replace(/Đ/g, 'D')
     .toLowerCase();
 export function filterGames(catalog: Game[], params: URLSearchParams) {
+  const selectedGenre = params.get('genre');
   return catalog.filter((game) => {
     const players = Number(params.get('players')),
       time = Number(params.get('time')),
@@ -213,7 +215,8 @@ export function filterGames(catalog: Game[], params: URLSearchParams) {
           game.maxPlayers >= players)) &&
       (!time || (game.duration !== undefined && game.duration <= time)) &&
       (!weight || (game.weight !== undefined && game.weight <= weight)) &&
-      (!params.get('genre') || game.genres?.includes(params.get('genre')!)) &&
+      (!selectedGenre ||
+        game.genres?.some((genre) => genre === selectedGenre || genreLabels.get(genre) === selectedGenre)) &&
       (!params.get('q') ||
         normalize(`${game.name} ${game.description ?? ''}`).includes(normalize(params.get('q')!)))
     );

@@ -232,3 +232,12 @@ lưu prompt/output/diff và kiểm chứng vào mục riêng. Không sửa tên 
   14.0.9 vì dải phiên bản Workbox khai báo chưa chứa bản vá.
 - Giữ bước npm audit trong CI. So sánh lockfile trước và sau rồi kiểm tra lại
   với Node.js 22.
+
+## 2026-12-17 — Bổ sung game từ bộ sưu tập ARATA
+
+- Dùng Codex để rà 241 dòng, tìm ô số người chơi bị đổi kiểu ngày, kiểm tra
+  trùng tên và chọn 15 game có trang nhà phát hành hoặc nhà phân phối truy cập được.
+- Đối chiếu số người và thời lượng, giữ điểm khó tham khảo từ bảng, viết mô tả
+  tiếng Việt và ghi từng dòng nguồn trong data/LICENSES.md.
+- Sửa cách tách thể loại để backend đọc đúng dấu chấm phẩy trong kho và cập
+  nhật dữ liệu MSW từ CSV. Kiểm tra lại bộ lọc và tính nhất quán của kho.
