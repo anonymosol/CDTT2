@@ -71,3 +71,28 @@ rules text and artwork are excluded from the imported data.
 | Sagrada | 169 | [Floodgate Games](https://floodgate.games/products/sagrada) | Factual metadata and original description only |
 | Photosynthesis | 219 | [Blue Orange](https://blueorangegames.eu/en/games/photosynthesis/) and [publisher timing reference](https://www.blueorangegames.com/webroot/img/games/rules/0d34bfea9b65afb5e81a3fc5ef1adf80-Photosynthesis-Rules-US-v2-1.pdf#page=1) | Factual metadata and original description only |
 | CATAN | 223 | [CATAN](https://www.catan.com/catan) | Factual metadata and original description only |
+
+## ARATA cover previews for local development
+
+The table records the source image IDs recovered from the supplied downloads.
+The files in `frontend/src/assets/arata/` are local development assets.
+They are ignored by Git and omitted from production builds. Verify the reuse
+terms and attribution of each exact image before publishing or committing it.
+
+| Game ID | Local filename | BoardGameGeek image |
+|---------|----------------|---------------------|
+| the-chameleon | `the-chameleon.webp` | [3610335](https://boardgamegeek.com/image/3610335) |
+| the-mind | `the-mind.webp` | [3943451](https://boardgamegeek.com/image/3943451) |
+| exploding-kittens | `exploding-kittens.webp` | [2691976](https://boardgamegeek.com/image/2691976) |
+| insider | `insider.webp` | [3675838](https://boardgamegeek.com/image/3675838) |
+| a-fake-artist-goes-to-new-york | `a-fake-artist-goes-to-new-york.webp` | [3677675](https://boardgamegeek.com/image/3677675) |
+| sushi-go-party | `sushi-go-party.jpg` | [3274859](https://boardgamegeek.com/image/3274859) |
+| saboteur | `saboteur.webp` | [3272159](https://boardgamegeek.com/image/3272159) |
+| scout | `scout.webp` | [6398729](https://boardgamegeek.com/image/6398729) |
+| one-night-ultimate-werewolf | `one-night-ultimate-werewolf.webp` | [1809823](https://boardgamegeek.com/image/1809823) |
+| king-of-tokyo | `king-of-tokyo.webp` | [1094536](https://boardgamegeek.com/image/1094536) |
+| deception-murder-in-hong-kong | `deception-murder-in-hong-kong.webp` | [2931594](https://boardgamegeek.com/image/2931594) |
+| hanamikoji | `hanamikoji.webp` | [2992533](https://boardgamegeek.com/image/2992533) |
+| sagrada | `sagrada.webp` | [3516080](https://boardgamegeek.com/image/3516080) |
+| photosynthesis | `photosynthesis.webp` | [3444321](https://boardgamegeek.com/image/3444321) |
+| catan | `catan.webp` | [8635319](https://boardgamegeek.com/image/8635319) |
