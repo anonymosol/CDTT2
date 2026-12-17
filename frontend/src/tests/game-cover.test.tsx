@@ -3,6 +3,15 @@ import { describe, expect, it } from 'vitest';
 import { GameCover } from '../components/ui';
 
 describe('GameCover', () => {
+  it('uses a published ARATA photo when the API provides no image', () => {
+    render(<GameCover game={{ id: 'the-chameleon', name: 'The Chameleon' }} />);
+
+    expect(screen.getByRole('img', { name: 'Minh họa The Chameleon' })).toHaveAttribute(
+      'src',
+      expect.stringMatching(/\/published\/the-chameleon\.webp$/),
+    );
+  });
+
   it('keeps the existing cover URL for games without a local photo', () => {
     render(<GameCover game={{ id: 'dao-may', name: 'Đảo Mây', imageUrl: '/games/dao-may.svg' }} />);
 

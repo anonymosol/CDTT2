@@ -77,7 +77,7 @@ rules text and artwork are excluded from the imported data.
 The table records the source image IDs recovered from the supplied downloads.
 The image files directly in `frontend/src/assets/arata/` are ignored by Git
 and used by the development server. Add images cleared for redistribution to
-`frontend/src/assets/arata/published/` using the same filenames. The production
+`frontend/src/assets/arata/published/` using the game ID as the filename. The production
 build bundles that subdirectory. Record each published image's license,
 rights holder, and source here, and include any required attribution on the site.
 
@@ -104,3 +104,29 @@ The pages for [Sushi Go Party!](https://boardgamegeek.com/image/3274859/sushi-go
 [Photosynthesis](https://boardgamegeek.com/image/3444321/photosynthesis) mark the
 supplied images as all rights reserved. Obtain permission for those exact files
 or replace them with images licensed for redistribution.
+
+## ARATA images in the release
+
+These photos illustrate the themes of the games. All 15 original photo pages
+identify their license as the [Unsplash License](https://unsplash.com/license),
+which permits reuse and redistribution under its terms. The release includes
+800 × 520 WebP renditions named `<game-id>.webp` in
+`frontend/src/assets/arata/published/`.
+
+| Game ID | Subject | Photographer and original photo |
+|---------|---------|---------------------------------|
+| the-chameleon | Chameleon on a leafy branch | [Rafael Peier](https://unsplash.com/photos/a-green-chameleon-sits-on-a-branch-among-lush-leaves-8-sNB4vS7Fs) |
+| the-mind | Hourglass in low light | [OMAR SABRA](https://unsplash.com/photos/an-hourglass-sitting-on-a-table-in-the-dark-DPR5te7rPBY) |
+| exploding-kittens | Ginger kitten | [wattana phuangphila](https://unsplash.com/photos/a-ginger-kitten-lies-on-a-reflective-surface-sEwMrc8jDoM) |
+| insider | Hands playing cards at a table | [Bea Vallejo](https://unsplash.com/photos/people-playing-cards-at-a-table-rRwFQIwZ1Ig) |
+| a-fake-artist-goes-to-new-york | Drawing in a sketchbook | [Kwami Fattah Al Sissi](https://unsplash.com/photos/hands-drawing-a-design-in-a-sketchbook-GUm3xOp3m70) |
+| sushi-go-party | Sushi platter | [Christopher Chung](https://unsplash.com/photos/a-variety-of-sushi-rolls-and-nigiri-arranged-on-platters-Avi5cKHSLw8) |
+| saboteur | Underground coal mine | [Alpha Perspective](https://unsplash.com/photos/a-tunnel-with-a-train-on-the-tracks-wxOzG2vFl8g) |
+| scout | Circus tent at night | [Ingo Ellerbusch](https://unsplash.com/photos/a-large-circus-tent-with-lights-around-it-4GiRohKfs3w) |
+| one-night-ultimate-werewolf | Wolf in a forest | [Wild Spirit](https://unsplash.com/photos/a-gray-wolf-standing-in-a-forest-looking-at-the-camera-qOJ33V9KGmo) |
+| king-of-tokyo | Tokyo Tower at dusk | [Seungmin Yoon](https://unsplash.com/photos/tokyo-tower-illuminated-at-dusk-with-city-skyline-0-G5Xkk4lQQ) |
+| deception-murder-in-hong-kong | Hong Kong street at night | [Andy Thanh Hai](https://unsplash.com/photos/nighttime-city-street-with-glowing-neon-signs-and-buildings-sEURKRCTiJQ) |
+| hanamikoji | Hanamikoji Street in Kyoto | [Zion C](https://unsplash.com/photos/brown-and-gray-temple-Qiw63GpWN6w) |
+| sagrada | Multicolored architectural glass | [Scott Webb](https://unsplash.com/photos/multicolored-tinted-glass-architectural-building-in-closeup-photo-ywuH99ygfec) |
+| photosynthesis | Sunlight through a green canopy | [Elias Vieren](https://unsplash.com/photos/sunlight-streams-through-a-lush-green-forest-canopy-GipeEClVPhQ) |
+| catan | Aerial view of a rocky island | [Janis Karkossa](https://unsplash.com/photos/green-rocky-cliff-island-with-islet-on-beside-Re9KWrJh6-Y) |
