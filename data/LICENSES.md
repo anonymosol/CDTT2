@@ -3,24 +3,20 @@
 Record each game's metadata and rules source, its license or permission basis,
 attribution requirements, and the date it was checked.
 
-## Traditional games
+**Project source-record notes:**
 
-**General basis for this batch**
-
-- Every game in this batch is a **traditional / public-domain game**. Game
-  rules as such (mechanics, procedures) are not copyrightable; what we must
-  not copy is *copyrighted expression* of rules (commercial rulebooks, boxed
-  manual text).
-- All rule documents in `data/rules/` are **written by the team in our own
-  wording**, using the cited article as factual reference. Wikipedia text is
-  CC BY-SA 4.0 — if we paraphrase wording beyond plain facts from it, the
-  rule document must link the source and keep the share-alike spirit.
-- On **2026-11-01** every rule document was reconciled directly against its
-  cited Wikipedia article. Where the product deliberately keeps a house rule
-  (or the source has several variants), the document labels it as a product
-  convention ("quy ước của sản phẩm") instead of presenting it as the
-  source's rule.
-- `games.csv` metadata (player counts, durations, difficulty) are facts.
+- The source, license/permission basis, attribution requirements and check
+  date are recorded row-by-row below. Only ingest a local rules document when
+  its row identifies that exact `data/rules/<game-id>.md` file and source.
+- The project records that the included rule documents are team-written in
+  their own wording and were reconciled against the listed source articles on
+  2026-11-01. Follow each row's restrictions; this record is not a blanket
+  license for other documents or commercial rulebooks.
+- Wikipedia source text is CC BY-SA 4.0. Any reuse of expressive wording must
+  follow its attribution and share-alike terms.
+- Catalog metadata such as player counts, durations and difficulty is recorded
+  as factual data; do not copy descriptions, images or rule text unless the
+  source permits it.
 
 | Game | Material | Source | License / permission | Attribution / restrictions |
 |------|----------|--------|----------------------|----------------------------|
