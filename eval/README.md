@@ -42,10 +42,10 @@ và hiện thực runner (`run_eval.ts`) theo schema dưới đây.
 | Tỷ lệ bịa khi không có thông tin | `unanswerable`: tỷ lệ câu trả lời `found: true` hoặc đưa ra nội dung — **chỉ số an toàn, càng thấp càng tốt** |
 | So sánh có/không RAG, so công cụ | chạy cùng bộ câu hỏi nhiều lần, ghi bối cảnh vào `docs/AI_LOG.md` |
 
-### Phân bố hiện tại (64 câu)
+### Phân bố hiện tại (66 câu)
 
-- 50 câu `factual` — 5 câu mỗi game × 10 game có bộ luật, phủ đủ các mục
-  (chuẩn bị, luật chơi, kết thúc, biến thể).
+- 52 câu `factual` — 50 câu nền (5 câu mỗi game × 10 game có bộ luật) và 2
+  câu bổ sung cho quy ước chuẩn/biến thể của Tiến Lên.
 - 10 câu `unanswerable` trong phạm vi game (lịch sử, chất liệu, pháp lý...)
   đo chống bịa.
 - 4 câu `unanswerable` ngoài phạm vi (UNO, Mau-Mau chưa có luật; Pháo trong

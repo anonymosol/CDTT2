@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { llmClient } from '../ai/llm/client';
 import { env } from '../config/env';
 import { ApiError } from '../errors';
 import type { Game } from './gameCatalog';
@@ -42,77 +43,35 @@ export function filterGames(games: Game[], preferences: Preferences, limit = 5):
 }
 
 export async function parseNaturalLanguage(prompt: string): Promise<Preferences> {
-  if (!env.OPENAI_API_KEY) {
+  if (!env.LLM_API_KEY) {
     throw new ApiError(
       503,
       'AI_NOT_CONFIGURED',
-      'Natural-language recommendations require OPENAI_API_KEY. Structured filters remain available.',
+      'The configured AI provider is not ready. Structured filters remain available.',
     );
   }
 
-  let response: Response;
+  let content: string;
   try {
-    response = await fetch('https://api.openai.com/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${env.OPENAI_API_KEY}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: env.OPENAI_MODEL,
-        temperature: 0,
-        response_format: { type: 'json_object' },
-        messages: [
-          {
-            role: 'system',
-            content: 'Convert a boardgame request into JSON filters only. Use optional keys players (integer), maxDuration (minutes), genres (array of short strings), maxWeight (1.0 to 5.0). Do not guess missing preferences. Return {} when no filters can be inferred.',
-          },
-          { role: 'user', content: prompt },
-        ],
-      }),
-      signal: AbortSignal.timeout(15_000),
-    });
+    content = await llmClient.generateJson(
+      'Convert a boardgame request into JSON filters only. Use optional keys players (integer), maxDuration (minutes), genres (array of short strings), maxWeight (1.0 to 5.0). Do not guess missing preferences. Return {} when no filters can be inferred.',
+      prompt,
+    );
   } catch (error) {
-    console.error('OpenAI recommendation request failed', error);
+    if (error instanceof ApiError) throw error;
     throw new ApiError(502, 'AI_PROVIDER_UNAVAILABLE', 'The recommendation provider is unavailable.');
-  }
-
-  if (!response.ok) {
-    console.error(`OpenAI recommendation request returned HTTP ${response.status}`);
-    throw new ApiError(502, 'AI_PROVIDER_ERROR', 'The recommendation provider could not process the request.');
-  }
-
-  let payload: unknown;
-  try {
-    payload = await response.json();
-  } catch {
-    throw new ApiError(502, 'AI_INVALID_RESPONSE', 'The recommendation provider returned invalid data.');
-  }
-  const responseSchema = z.object({
-    choices: z.array(z.object({
-      message: z.object({ content: z.string().nullable() }),
-    })).min(1),
-  });
-  const responseData = responseSchema.safeParse(payload);
-  if (!responseData.success) {
-    throw new ApiError(502, 'AI_INVALID_RESPONSE', 'The recommendation provider returned invalid data.');
-  }
-  const content = responseData.data.choices[0].message.content;
-
-  if (!content) {
-    throw new ApiError(502, 'AI_INVALID_RESPONSE', 'The recommendation provider returned no preferences.');
   }
 
   let candidate: unknown;
   try {
     candidate = JSON.parse(content);
   } catch {
-    throw new ApiError(502, 'AI_INVALID_RESPONSE', 'The recommendation provider returned invalid preferences.');
+    throw new ApiError(502, 'AI_INVALID_RESPONSE', 'The AI provider returned invalid preferences.');
   }
 
   const parsed = preferencesSchema.safeParse(candidate);
   if (!parsed.success) {
-    throw new ApiError(502, 'AI_INVALID_RESPONSE', 'The recommendation provider returned invalid preferences.');
+    throw new ApiError(502, 'AI_INVALID_RESPONSE', 'The AI provider returned invalid preferences.');
   }
   return parsed.data;
 }

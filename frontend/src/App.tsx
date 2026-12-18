@@ -9,6 +9,7 @@ import { Auth } from './pages/Auth';
 import { Onboarding } from './pages/Onboarding';
 import LearnPage from './pages/LearnPage';
 import RulesAskPage from './pages/RulesAskPage';
+import RulesFinderPage from './pages/RulesFinderPage';
 import AdminPage from './pages/AdminPage';
 import TeachPage from './pages/TeachPage';
 import ScoreToolPage from './pages/ScoreToolPage';
@@ -43,6 +44,7 @@ export default function App() {
         <Route path="games/:gameId" element={<Detail />} />
         <Route path="games/:gameId/learn" element={<LearnPage />} />
         <Route path="games/:gameId/rules" element={<RulesAskPage />} />
+        <Route path="rules" element={<RulesFinderPage />} />
         <Route path="games/:gameId/teach" element={<TeachPage />} />
         <Route path="recommend" element={<Recommend />} />
         <Route path="library" element={<Library />} />

@@ -225,12 +225,29 @@ export const handlers = [
   http.post('/api/rules/ask', async ({ request }) => {
     const body = (await request.json()) as Partial<AskPayload>;
     if (!body.gameId || !body.question?.trim()) return badRequest('Cần gameId và question');
+    if (body.privacyConsent !== true) return badRequest('Cần đồng ý gửi câu hỏi đến dịch vụ AI');
     askedLog.push({
       gameId: body.gameId,
       question: body.question.trim(),
       at: new Date().toISOString(),
     });
-    return HttpResponse.json(answerFromIndex(index, body.gameId, body.question));
+    const result = answerFromIndex(index, body.gameId, body.question);
+    return HttpResponse.json({
+      found: result.found,
+      answer: result.answer,
+      reasonCode: result.found ? null : 'evidence_insufficient',
+      citations: result.citations.map((citation) => ({
+        chunkId: crypto.randomUUID(),
+        gameId: citation.gameId,
+        source: `${citation.gameId}.md`,
+        sourceUrl: findGame(citation.gameId)?.sourceUrl ?? 'https://example.org/rules',
+        section: citation.section,
+        sectionTitle: `${citation.section} ${citation.title}`,
+        page: null,
+        snippet: citation.snippet,
+        documentVersion: 1,
+      })),
+    });
   }),
   http.post('/api/feedback', async ({ request }) => {
     const body = (await request.json()) as Partial<FeedbackPayload>;

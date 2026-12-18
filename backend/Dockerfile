@@ -13,6 +13,7 @@ WORKDIR /app/backend
 COPY backend/package*.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 COPY --from=build /app/backend/dist ./dist
+COPY --from=build /app/backend/src/ai/prompts ./dist/ai/prompts
 COPY --from=build /app/data /app/data
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \

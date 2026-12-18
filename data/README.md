@@ -32,12 +32,13 @@ soạn bộ luật đầy đủ.
 - Mỗi game một file Markdown tên `<id>.md` khớp với `id` trong `games.csv`
   (vd: `rules/ti-len.md`).
 - Chỉ soạn cho 8–10 game trong danh sách được phép dùng ở `LICENSES.md`.
-- Cấu trúc đề xuất: tiêu đề game, sau đó các mục đánh số
-  (`## 1. Mục tiêu`, `## 2. Thành phần`, `## 3. Chuẩn bị`, `## 4. Luật chơi`,
-  `## 5. Kết thúc và tính thắng`, `## 6. Thuật ngữ`) — pipeline RAG chia đoạn
-  theo mục và trích dẫn theo mục.
-- ⚠️ Việc trích dẫn cho game dân gian không có số trang gốc: đề xuất dùng
-  **số mục** làm anchor trích dẫn (citations trả về `section`, `page` để
-  null). Cần thành viên 2 (Backend AI) và cả nhóm chốt trước khi soạn hàng
-  loạt, vì bộ câu hỏi đánh giá (`eval/questions.json`) cũng phải theo đúng
-  anchor đó.
+- Dùng heading đánh số ở cấp `##` và `###` (vd. `## 4. Luật chơi`,
+  `### 4.1 Lượt chơi`). Heading cấp sâu hơn hoặc không có số mục bị từ chối
+  khi ingest để không tạo citation mơ hồ. Nội dung trước mục đầu tiên không
+  được xem là bằng chứng.
+- Có thể thêm mục `## 8. Hỏi đáp nhanh` với các câu hỏi `### 8.1 ...`,
+  `### 8.2 ...`; mỗi câu trả lời phải chỉ tóm tắt luật đã có trong cùng tài
+  liệu, không thêm dữ kiện chưa kiểm chứng.
+- Citation cho Markdown dùng **số mục** làm anchor (`section`), kèm tiêu đề
+  heading (`sectionTitle`); `page` là `null` vì tài liệu không có số trang gốc.
+  Giữ anchor tương ứng trong `eval/questions.json`.

@@ -2,7 +2,7 @@ import createClient from 'openapi-fetch';
 import { z } from 'zod';
 import type { paths } from './schema';
 import type { paths as LivePaths } from './schema.live';
-import { genreLabels, liveCatalogSchema, liveRecommendationSchema, normalizeSearch } from './catalog';
+import { genreLabels, liveCatalogSchema, normalizeSearch } from './catalog';
 import {
   gameSchema,
   isDemo,
@@ -111,6 +111,56 @@ async function liveCatalog(filters: Filters, signal?: AbortSignal) {
 }
 
 const BASE = `${API_BASE_URL.replace(/\/$/, '')}/api`;
+const rulesAnswerSchema = z.object({
+  found: z.boolean(),
+  answer: z.string().max(2000),
+  citations: z.array(z.object({
+    chunkId: z.uuid(),
+    gameId: z.string(),
+    source: z.string(),
+    sourceUrl: z.url().refine((value) => /^https?:\/\//i.test(value)),
+    section: z.string(),
+    sectionTitle: z.string(),
+    page: z.number().int().positive().nullable(),
+    snippet: z.string().max(320),
+    documentVersion: z.number().int().positive(),
+  }).strict()),
+  reasonCode: z.enum(['no_active_rules', 'evidence_insufficient']).nullable(),
+}).strict();
+const backendRecommendationSchema = z.object({
+  preferences: z.object({
+    players: z.number().int().min(1).max(20).optional(),
+    maxDuration: z.number().int().min(1).max(1440).optional(),
+    genres: z.array(z.string()).max(8).optional(),
+    maxWeight: z.number().min(1).max(5).optional(),
+  }).strict(),
+  items: z.array(z.object({
+    ...gameSchema.shape,
+    reason: z.string(),
+  }).strict()).max(5),
+}).strict();
+
+function isLiveApi(): boolean {
+  return import.meta.env.VITE_API_MODE === 'live' || !isDemo;
+}
+
+function formatRecommendationInterpretation(
+  preferences: z.infer<typeof backendRecommendationSchema>['preferences'],
+  hiddenGameCount: number,
+): string {
+  const details: string[] = [];
+  if (preferences.players !== undefined) details.push(`${preferences.players} người chơi`);
+  if (preferences.maxDuration !== undefined) details.push(`tối đa ${preferences.maxDuration} phút`);
+  if (preferences.genres?.length) details.push(`thể loại ${preferences.genres.join(', ')}`);
+  if (preferences.maxWeight !== undefined) details.push(`độ khó tối đa ${preferences.maxWeight}/5`);
+  const summary = details.length
+    ? `Bộ lọc nhận diện: ${details.join(', ')}.`
+    : 'AI chưa nhận diện bộ lọc cụ thể; kết quả dựa trên danh mục game.';
+  return hiddenGameCount > 0
+    ? `${summary} Game đã chơi hoặc không thích được lọc trên thiết bị.`
+    : summary;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const signal = timeoutSignal(init?.signal);
   const res = await fetch(`${BASE}${path}`, {
@@ -121,7 +171,20 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   });
   if (!res.ok) {
     const detail = await res.text();
-    throw new Error(`API ${res.status}: ${detail}`);
+    let message = `API ${res.status}: ${detail}`;
+    try {
+      const errorSchema = z.union([
+        z.object({ error: z.object({ message: z.string() }) }),
+        z.object({ message: z.string() }),
+      ]);
+      const parsed = errorSchema.safeParse(JSON.parse(detail));
+      if (parsed.success) {
+        message = 'error' in parsed.data ? parsed.data.error.message : parsed.data.message;
+      }
+    } catch {
+      // Keep the response body in the error when the server does not return JSON.
+    }
+    throw new ApiError(message, res.status);
   }
   return (await res.json()) as T;
 }
@@ -166,25 +229,44 @@ export const api = {
     }
     return check(result, gameSchema);
   },
-  async recommend(query: string, excludedIds: string[], signal?: AbortSignal, consent = false) {
-    if (!isDemo) {
-      if (!consent) throw new ApiError('Hãy đồng ý gửi nội dung yêu cầu đến dịch vụ AI.');
-      const result = await publicClient.POST('/api/recommend', {
-        body: { prompt: query, privacyConsent: true, limit: 5 },
-        signal,
-      });
-      const { items } = check(result, liveRecommendationSchema);
-      const excluded = new Set(excludedIds);
-      return {
-        items: items.filter((game) => !excluded.has(game.id)).map(({ reason, ...game }) => ({ game, reason })),
-        mode: 'live' as const,
-        interpretation: '',
-      };
+  async recommend(
+    query: string,
+    excludedIds: string[],
+    signal?: AbortSignal,
+    privacyConsent = false,
+  ) {
+    if (!isLiveApi()) {
+      return check(
+        await client.POST('/api/recommend', { body: { query, excludedIds }, signal }),
+        recommendationSchema,
+      );
     }
-    return check(
-      await client.POST('/api/recommend', { body: { query, excludedIds }, signal }),
-      recommendationSchema,
-    );
+    if (!privacyConsent) {
+      throw new ApiError('Đồng ý gửi mô tả buổi chơi đến nhà cung cấp AI trước khi tiếp tục.', 400);
+    }
+
+    const result = await request<unknown>('/recommend', {
+      method: 'POST',
+      body: JSON.stringify({ prompt: query, privacyConsent: true }),
+      signal,
+    });
+    const parsed = backendRecommendationSchema.safeParse(result);
+    if (!parsed.success) {
+      throw new ApiError('Kết quả gợi ý chưa đúng định dạng từ backend.', 502);
+    }
+
+    const excluded = new Set(excludedIds);
+    const items = parsed.data.items
+      .filter((game) => !excluded.has(game.id))
+      .map(({ reason, ...game }) => ({ game, reason }));
+    return {
+      items,
+      mode: 'live' as const,
+      interpretation: formatRecommendationInterpretation(
+        parsed.data.preferences,
+        parsed.data.items.length - items.length,
+      ),
+    };
   },
   async me() {
     const result = await client.GET('/api/me');
@@ -228,10 +310,34 @@ export const api = {
     );
   },
   listGames: () => request<RulesGame[]>('/games?source=rules'),
+  async rulesGameName(gameId: string): Promise<string | undefined> {
+    const result = await request<unknown>('/games?source=rules');
+    const parsed = z.union([
+      z.array(z.object({ id: z.string(), name: z.string() })),
+      z.object({
+        items: z.array(z.object({ id: z.string(), name: z.string() })),
+        total: z.number().int().nonnegative(),
+      }),
+    ]).safeParse(result);
+    if (!parsed.success) {
+      throw new ApiError('Danh sách game trả về chưa đúng định dạng.', 502);
+    }
+    const games = Array.isArray(parsed.data) ? parsed.data : parsed.data.items;
+    return games.find((game) => game.id === gameId)?.name;
+  },
   getLearn: (gameId: string) => request<LearnPack>(`/games/${encodeURIComponent(gameId)}/learn`),
   getTeach: (gameId: string) => request<TeachPack>(`/games/${encodeURIComponent(gameId)}/teach`),
-  askRules: (payload: AskPayload) =>
-    request<RulesAnswer>('/rules/ask', { method: 'POST', body: JSON.stringify(payload) }),
+  async askRules(payload: AskPayload): Promise<RulesAnswer> {
+    const result = await request<unknown>('/rules/ask', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    const parsed = rulesAnswerSchema.safeParse(result);
+    if (!parsed.success) {
+      throw new ApiError('Câu trả lời luật trả về chưa đúng định dạng.', 502);
+    }
+    return parsed.data;
+  },
   sendFeedback: (payload: FeedbackPayload) =>
     request<{ ok: true }>('/feedback', { method: 'POST', body: JSON.stringify(payload) }),
   getFeedbackQueue: () => request<FeedbackItem[]>('/admin/feedback'),
