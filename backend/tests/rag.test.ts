@@ -68,6 +68,12 @@ describe('rules source registry', () => {
     );
     expect(license).toContain('CC BY-SA 4.0');
 
+    const userProvided = await loadRegisteredSourceLicense(
+      'the-secret-neighbor',
+      'https://boardgamegeek.com/geeksearch.php?action=search&objecttype=boardgame&q=The%20Secret%20Neighbor',
+    );
+    expect(userProvided).toContain('not independently verified');
+
     await expect(loadRegisteredSourceLicense(
       'crazy-eights',
       'https://en.wikipedia.org/wiki/Crazy_Eights',

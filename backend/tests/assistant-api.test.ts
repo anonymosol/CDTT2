@@ -15,7 +15,7 @@ const result: DatabaseAssistantResult = {
 
 async function postQuery(body: unknown) {
   const answerer = vi.fn(async (_question: string) => result);
-  const server = createApp([], undefined, answerer).listen(0);
+  const server = createApp(undefined, answerer).listen(0);
   try {
     await new Promise<void>((resolve) => server.once('listening', resolve));
     const address = server.address();

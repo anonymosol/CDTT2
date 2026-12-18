@@ -15,7 +15,7 @@ async function postRules(
   body: unknown,
   answerer = vi.fn(async (_request: RulesQuestion) => answer),
 ) {
-  const server = createApp([], answerer).listen(0);
+  const server = createApp(answerer).listen(0);
   try {
     await new Promise<void>((resolve) => server.once('listening', resolve));
     const address = server.address();
