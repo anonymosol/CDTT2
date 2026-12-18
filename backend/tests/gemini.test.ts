@@ -73,7 +73,6 @@ describe('Gemini LLM adapter', () => {
 
   it('fails with a configuration error when the provider key is missing', async () => {
     vi.stubEnv('LLM_API_KEY', '');
-    vi.stubEnv('OPENAI_API_KEY', '');
     const { llmClient } = await import('../src/ai/llm/client.js');
 
     await expect(llmClient.embedTexts(['rule text']))

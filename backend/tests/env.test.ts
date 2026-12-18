@@ -10,12 +10,10 @@ describe('environment configuration', () => {
       DATABASE_PORT: 5433,
       DATABASE_NAME: 'boardgame_advisor',
       DATABASE_USER: 'boardgame_app',
-      LLM_PROVIDER: 'openai',
-      LLM_MODEL_FAST: 'gpt-4o-mini',
-      LLM_MODEL_EMBED: 'text-embedding-3-small',
-      EMBED_DIM: 1536,
-      OPENAI_EMBEDDING_MODEL: 'text-embedding-3-small',
-      OPENAI_EMBEDDING_DIMENSIONS: 1536,
+      LLM_PROVIDER: 'gemini',
+      LLM_MODEL_FAST: 'gemini-2.5-flash',
+      LLM_MODEL_EMBED: 'gemini-embedding-001',
+      EMBED_DIM: 768,
     });
   });
 
@@ -52,7 +50,7 @@ describe('environment configuration', () => {
   });
 
   it('rejects unsupported AI providers', () => {
-    const result = environmentSchema.safeParse({ LLM_PROVIDER: 'unknown' });
+    const result = environmentSchema.safeParse({ LLM_PROVIDER: 'openai' });
 
     expect(result.success).toBe(false);
   });

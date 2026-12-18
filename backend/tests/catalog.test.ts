@@ -151,7 +151,7 @@ describe('game catalog', () => {
     assert.deepEqual(items.map((item) => item.id), ['quick-game']);
   });
 
-  it('requires explicit consent before sending natural-language preferences to OpenAI', async () => {
+  it('requires explicit consent before sending natural-language preferences to Gemini', async () => {
     const response = await post('/api/recommend', { prompt: 'A game for four people' });
 
     assert.equal(response.status, 400);
