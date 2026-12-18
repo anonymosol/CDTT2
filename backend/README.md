@@ -10,5 +10,14 @@ Available scripts: `npm run dev`, `npm test`, `npm run typecheck`,
 `npm run lint`, `npm run build`, `npm start`, and `npm run rag:ingest -- <gameId> --checked-on YYYY-MM-DD`.
 
 The PostgreSQL 13 schema is documented in [`../docs/DATABASE.md`](../docs/DATABASE.md).
-Apply the SQL migration in `src/db/migrations/` before running rules ingestion.
-The backend uses PostgreSQL for licensed Markdown rules retrieval and citations.
+For a fresh database, apply `src/db/init.sql`, then
+`src/db/seeds/seed.sql`. Compose exposes these as `/init.sql` and `/seed.sql`.
+Only run the initializer on an empty database; do not re-run it against an
+existing database volume. The initializer creates the `NOLOGIN`
+`boardgame_assistant_reader` role and row-level policies. Gemini never connects
+directly to PostgreSQL: the backend validates its query plan, builds
+parameterized SQL and executes it in a read-only transaction. The separate
+query-planning and grounded-answer prompts are versioned under
+`src/ai/prompts/`. User, consent, feedback and evaluation tables are not
+granted to the assistant role. Schema changes to existing databases require a
+reviewed migration and backup; there is no migration runner yet.

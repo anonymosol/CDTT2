@@ -1,9 +1,9 @@
 # Master Blueprint — Phân hệ AI/LLM cho Boardgame Advisor
 
-> **Phiên bản tài liệu:** 2.0  
-> **Cập nhật:** 2026-12-12  
-> **Phạm vi:** Đặc tả mục tiêu cho backend AI, RAG luật chơi, gợi ý game, công cụ lịch sử, quản trị AI và đánh giá.  
-> **Lưu ý trạng thái:** Đây là blueprint, không thay thế bằng chứng kiểm thử. Checkout hiện có PostgreSQL pool, Markdown ingestion, hybrid retrieval, Gemini/OpenAI adapters và `POST /api/rules/ask` với citations/abstention. Tài liệu luật chưa được ingest tự động; cần chạy CLI sau khi cấu hình provider và xác nhận license. Test, build và truy vấn RAG trên PostgreSQL đã chạy; chưa gọi provider thật hoặc có báo cáo eval chất lượng. Frontend vẫn chạy phần lớn luồng bằng MSW và chưa tích hợp API rules mới.
+> **Phiên bản tài liệu:** 2.0
+> **Cập nhật:** 2026-12-12
+> **Phạm vi:** Đặc tả mục tiêu cho backend AI, RAG luật chơi, gợi ý game, công cụ lịch sử, quản trị AI và đánh giá.
+> **Lưu ý trạng thái:** Đây là blueprint, không thay thế bằng chứng kiểm thử. Checkout hiện có PostgreSQL pool, Markdown ingestion, hybrid retrieval, Gemini adapter và `POST /api/rules/ask` với citations/abstention. Tài liệu luật chưa được ingest tự động; cần chạy CLI sau khi cấu hình provider và xác nhận license. Test, build và truy vấn RAG trên PostgreSQL đã chạy; chưa gọi provider thật hoặc có báo cáo eval chất lượng. Frontend vẫn chạy phần lớn luồng bằng MSW và chưa tích hợp API rules mới.
 
 ## 0. Mục tiêu và cách dùng tài liệu
 
@@ -18,13 +18,13 @@ Khi blueprint và OpenAPI chưa khớp, **chưa triển khai endpoint theo shape
 
 ### Trạng thái khi viết
 
-| Thành phần | Trạng thái trong checkout | Mục tiêu |
-|---|---|---|
-| Catalog và recommendation | API catalog và filter/recommendation cơ bản có; prompt parsing dùng adapter LLM OpenAI/Gemini | Lọc và hậu kiểm bằng code |
-| Rules API | Markdown ingestion, FTS + vector + RRF, citations và abstention có test; corpus cần được ingest theo môi trường | Hiệu chỉnh retrieval/abstention qua eval, mở rộng PDF khi có quyền |
-| Database | PostgreSQL pool/repository đang phục vụ luồng RAG; migration 14 bảng đã chạy kiểm tra | Hoàn thiện catalog importer, migration runner và các persistence domain khác |
-| Frontend | Demo/MSW có các màn học và hỏi luật | Tích hợp sau khi chốt backend contract |
-| Evaluation | Có fixtures; chưa có báo cáo chất lượng RAG đủ căn cứ | Đo retrieval, groundedness, citations, abstention và regression |
+| Thành phần               | Trạng thái trong checkout                                                                                              | Mục tiêu                                                                        |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
+| Catalog và recommendation | API catalog và filter/recommendation cơ bản có; prompt parsing dùng Gemini                       | Lọc và hậu kiểm bằng code                                                    |
+| Rules API                  | Markdown ingestion, FTS + vector + RRF, citations và abstention có test; corpus cần được ingest theo môi trường | Hiệu chỉnh retrieval/abstention qua eval, mở rộng PDF khi có quyền          |
+| Database                   | PostgreSQL pool/repository đang phục vụ luồng RAG; init và seed 14 bảng đã được kiểm tra trên PostgreSQL 13 | Hoàn thiện catalog importer, migration runner và các persistence domain khác |
+| Frontend                   | Demo/MSW có các màn học và hỏi luật                                                                               | Tích hợp sau khi chốt backend contract                                         |
+| Evaluation                 | Có fixtures; chưa có báo cáo chất lượng RAG đủ căn cứ                                                        | Đo retrieval, groundedness, citations, abstention và regression                 |
 
 Không thay trạng thái trong bảng bằng “đã hoàn thành” cho đến khi có mã, test và bằng chứng chạy được.
 
@@ -67,7 +67,6 @@ backend/src/ai/
     client.ts
     types.ts
     providers/
-      openaiProvider.ts
       geminiProvider.ts
       mockProvider.ts
     promptLoader.ts
@@ -130,7 +129,7 @@ Mô hình ban đầu có 13 bảng nghiệp vụ. RAG cần thêm `rule_document
 13. `feedback`
 14. `eval_questions`
 
-Schema được tạo trong `backend/src/db/migrations/001_initial_schema.up.sql`; rollback ở file `.down.sql` tương ứng. Đây là schema mục tiêu, chưa đồng nghĩa database đã được khởi chạy.
+Schema khởi tạo hiện nằm trong `backend/src/db/init.sql`; danh mục game được nạp riêng từ `backend/src/db/seeds/seed.sql`. Chỉ chạy file khởi tạo trên database mới, rỗng; đây là schema mục tiêu, chưa đồng nghĩa database đã được khởi chạy.
 
 ### 3.2 Quan hệ và grain
 
@@ -156,20 +155,20 @@ feedback -> optional user, game, message, rule_chunk
 
 Một hàng biểu diễn một phiên bản của một tài liệu logic về một game. Các trường chính:
 
-| Trường | Mục đích |
-|---|---|
-| `id` | UUID của phiên bản tài liệu |
-| `game_id` | Slug game trong `games` |
-| `document_key` | Khóa logic ổn định, ví dụ `team-rules` |
-| `document_version` | Số phiên bản tăng dần trong `document_key` |
-| `file_name`, `source_format` | Tên file và `markdown`/`pdf` |
-| `file_sha256` | Idempotency và nhận diện nội dung |
-| `source_url`, `source_license`, `source_checked_on` | Provenance/giấy phép |
-| `page_count` | Số trang vật lý nếu nguồn thực có trang; nullable cho Markdown |
-| `status` | `processing`, `ingested`, `failed` |
-| `is_active` | Có được dùng trong retrieval hiện tại hay không |
-| `error_code` | Mã lỗi an toàn, không lưu prompt/provider secret |
-| timestamps | Tạo, cập nhật, ingest thành công |
+| Trường                                                  | Mục đích                                                           |
+| --------------------------------------------------------- | --------------------------------------------------------------------- |
+| `id`                                                    | UUID của phiên bản tài liệu                                      |
+| `game_id`                                               | Slug game trong `games`                                             |
+| `document_key`                                          | Khóa logic ổn định, ví dụ `team-rules`                        |
+| `document_version`                                      | Số phiên bản tăng dần trong `document_key`                     |
+| `file_name`, `source_format`                          | Tên file và `markdown`/`pdf`                                    |
+| `file_sha256`                                           | Idempotency và nhận diện nội dung                                 |
+| `source_url`, `source_license`, `source_checked_on` | Provenance/giấy phép                                                |
+| `page_count`                                            | Số trang vật lý nếu nguồn thực có trang; nullable cho Markdown |
+| `status`                                                | `processing`, `ingested`, `failed`                              |
+| `is_active`                                             | Có được dùng trong retrieval hiện tại hay không               |
+| `error_code`                                            | Mã lỗi an toàn, không lưu prompt/provider secret                 |
+| timestamps                                                | Tạo, cập nhật, ingest thành công                                 |
 
 Ràng buộc chính:
 
@@ -223,8 +222,8 @@ Hard-delete user cascade dữ liệu riêng tư; feedback được giữ thống
 
 ### 3.7 PostgreSQL/pgvector
 
-- PostgreSQL 13 và extension `vector` phải có sẵn trước khi chạy migration. Quyền tạo extension có thể cần DBA.
-- Schema không cố định dimension, nhưng backend hiện mặc định `text-embedding-3-small` và 1536; mọi truy vấn phải khớp model/dimension đã lưu.
+- PostgreSQL 13 và extension `vector` phải có sẵn trước khi chạy `init.sql`. Quyền tạo extension có thể cần DBA.
+- Schema không cố định dimension, nhưng backend hiện mặc định `gemini-embedding-001` và 768; mọi truy vấn phải khớp model/dimension đã lưu.
 - Không tạo index vector trước khi dimension/model được chốt và benchmark trên deployment mục tiêu.
 - FTS dùng `simple` làm baseline; kiểm tra cách chuẩn hóa dấu tiếng Việt qua eval.
 - `JSONB` dùng cho preference/citations có schema thay đổi; vẫn phải validate runtime.
@@ -234,23 +233,23 @@ Hard-delete user cascade dữ liệu riêng tư; feedback được giữ thống
 
 ### 4.1 Provider và cấu hình
 
-Provider được chọn qua adapter (`openai`, `gemini`, `mock`); môi trường test dùng mock. Không để route/service import SDK provider. Cấu hình kiểm tra lúc startup, key chỉ nằm backend. Không commit key và không dùng biến `VITE_*` cho provider secret.
+Production hiện chỉ dùng Gemini; test thay LLM client bằng mock. Không để route/service gọi provider trực tiếp. Cấu hình kiểm tra lúc startup, key chỉ nằm backend. Không commit key và không dùng biến `VITE_*` cho provider secret.
 
 Cấu hình mục tiêu:
 
-| Biến | Ý nghĩa |
-|---|---|
-| `LLM_PROVIDER` | Provider được chọn theo môi trường |
-| `LLM_API_KEY` | Secret của provider được chọn; chỉ đặt ở backend |
-| `LLM_MODEL_FAST` | Model cho tác vụ JSON/answer |
-| `LLM_MODEL_EMBED` | Model embedding |
-| `EMBED_DIM` | Dimension đã xác nhận từ embedding model |
-| `LLM_TIMEOUT_MS` | Timeout cho một request |
-| `LLM_CACHE_TTL_HOURS` | TTL cache tác vụ công khai, deterministic |
-| `RULES_MIN_SCORE` | Chỉ đặt sau khi đánh giá retrieval; có thể tách threshold lexical/vector |
-| `RECOMMEND_CANDIDATES` | Số ứng viên top-N đưa vào bước chọn |
+| Biến                    | Ý nghĩa                                                                         |
+| ------------------------ | --------------------------------------------------------------------------------- |
+| `LLM_PROVIDER`         | Chỉ nhận `gemini`                                                           |
+| `LLM_API_KEY`          | Secret của provider được chọn; chỉ đặt ở backend                         |
+| `LLM_MODEL_FAST`       | Model cho tác vụ JSON/answer                                                    |
+| `LLM_MODEL_EMBED`      | Model embedding                                                                   |
+| `EMBED_DIM`            | Dimension đã xác nhận từ embedding model                                     |
+| `LLM_TIMEOUT_MS`       | Timeout cho một request                                                          |
+| `LLM_CACHE_TTL_HOURS`  | TTL cache tác vụ công khai, deterministic                                      |
+| `RULES_MIN_SCORE`      | Chỉ đặt sau khi đánh giá retrieval; có thể tách threshold lexical/vector |
+| `RECOMMEND_CANDIDATES` | Số ứng viên top-N đưa vào bước chọn                                      |
 
-Adapter Gemini và OpenAI đã được tích hợp cho recommendation, embeddings và rules Q&A; cấu hình cũ `OPENAI_*` vẫn được hỗ trợ để tương thích.
+Gemini adapter xử lý recommendation, embeddings và rules Q&A. Không hỗ trợ OpenAI hoặc fallback sang provider khác.
 
 RAG dùng `LLM_PROVIDER`, `LLM_API_KEY`, `LLM_MODEL_FAST`,
 `LLM_MODEL_EMBED` và `EMBED_DIM`. Mọi vector search lọc đúng model và
@@ -346,7 +345,6 @@ Mọi query rules phải ràng buộc game slug, document `status='ingested' AND
 3. Hợp nhất bằng Reciprocal Rank Fusion:
 
    `rrf_score(d) = Σ 1 / (60 + rank_source(d))`
-
 4. Trả top `k=8` chunks sau dedupe. Nếu không có vector result tương thích, backend hiện abstain thay vì trả lời theo lexical-only chưa hiệu chỉnh.
 5. Errata được ưu tiên chỉ khi được admin review, provenance đầy đủ và quy tắc xung đột được ghi rõ. Không cho phép “điểm cộng” mơ hồ thắng luật chính mà không có cách resolve.
 
@@ -430,15 +428,15 @@ Dashboard chỉ dùng số liệu tổng hợp: volume, tỷ lệ abstain, lỗi
 Request yêu cầu `privacyConsent: true`; frontend đồng bộ sau khi backend và
 smoke tests ổn định.
 
-| Endpoint | Mục đích | Ghi chú |
-|---|---|---|
-| `POST /api/recommend` | Structured/natural-language recommendation | Prompt ra provider cần consent; hard constraints do code |
-| `POST /api/rules/ask` | Hỏi luật một game | `gameId` slug; request consent rõ; citations từ DB |
-| `GET /api/games/{gameId}/rules/summary` | Summary có nguồn | Chỉ claim có citations |
-| `GET /api/games/{gameId}/rules/setup?players=N` | Checklist setup | Không suy diễn thông tin theo player count |
-| `POST /api/chat/history` | Hỏi lịch sử chơi | Auth + consent `history_chat` |
-| `POST /api/feedback` | Báo câu trả lời | Kiểm tra message/chunk ownership |
-| `/api/admin/feedback` | Quản lý feedback | Admin auth, audit các thay đổi |
+| Endpoint                                          | Mục đích                                | Ghi chú                                                  |
+| ------------------------------------------------- | ------------------------------------------ | --------------------------------------------------------- |
+| `POST /api/recommend`                           | Structured/natural-language recommendation | Prompt ra provider cần consent; hard constraints do code |
+| `POST /api/rules/ask`                           | Hỏi luật một game                       | `gameId` slug; request consent rõ; citations từ DB    |
+| `GET /api/games/{gameId}/rules/summary`         | Summary có nguồn                         | Chỉ claim có citations                                  |
+| `GET /api/games/{gameId}/rules/setup?players=N` | Checklist setup                            | Không suy diễn thông tin theo player count             |
+| `POST /api/chat/history`                        | Hỏi lịch sử chơi                       | Auth + consent `history_chat`                           |
+| `POST /api/feedback`                            | Báo câu trả lời                        | Kiểm tra message/chunk ownership                         |
+| `/api/admin/feedback`                           | Quản lý feedback                         | Admin auth, audit các thay đổi                         |
 
 Rules answer response mục tiêu:
 

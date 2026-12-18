@@ -212,6 +212,106 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/assistant/query:
+    post:
+      summary: Query allowed catalog and active rules data using a natural-language request
+      description: >
+        The configured AI provider produces a validated query plan; backend code builds parameterized SQL.
+        Queries run in a read-only transaction as a restricted database role.
+        Personal, authentication, feedback, consent, and evaluation tables are unavailable.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [question, privacyConsent]
+              additionalProperties: false
+              properties:
+                question:
+                  type: string
+                  minLength: 1
+                  maxLength: 1000
+                privacyConsent:
+                  type: boolean
+                  const: true
+                  description: Required before sending the question to the configured AI provider.
+      responses:
+        '200':
+          description: A constrained read-only query result or an explicit unsupported request.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    required: [supported, target, filters, limit, returnedCount, answer, items]
+                    properties:
+                      supported:
+                        type: boolean
+                        const: true
+                      target:
+                        type: string
+                        enum: [games, mechanics, game_mechanics, rule_documents, rule_chunks]
+                      filters:
+                        type: object
+                        properties:
+                          gameId:
+                            type: string
+                          gameName:
+                            type: string
+                          mechanicName:
+                            type: string
+                          searchText:
+                            type: string
+                          genre:
+                            type: string
+                          players:
+                            type: integer
+                          maxDuration:
+                            type: integer
+                      limit:
+                        type: integer
+                        minimum: 1
+                        maximum: 20
+                      returnedCount:
+                        type: integer
+                        minimum: 0
+                      answer:
+                        type: string
+                        maxLength: 2000
+                      items:
+                        type: array
+                        items:
+                          type: object
+                          additionalProperties: true
+                  - type: object
+                    required: [supported, reason]
+                    properties:
+                      supported:
+                        type: boolean
+                        const: false
+                      reason:
+                        type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '502':
+          description: The provider returned an invalid query plan or could not process the request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: The configured AI provider is not ready.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: The client exceeded the assistant query rate limit.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
 components:
   schemas:
     Game:

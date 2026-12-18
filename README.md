@@ -18,10 +18,10 @@ metadata and team-written rules documents, and evaluation fixtures.
 │   ├── src/
 │   │   ├── config/           # Environment configuration
 │   │   ├── middleware/       # API errors and not-found handling
-│   │   ├── routes/           # Health, games, recommendations, rules
+│   │   ├── routes/           # Health, games, recommendations, rules, assistant
 │   │   ├── services/         # Catalog loading and recommendation logic
 │   │   ├── ai/               # Reserved for AI/RAG implementation
-│   │   └── db/               # Reserved for persistence and migrations
+│   │   └── db/               # PostgreSQL init/seed SQL, connection and repositories
 │   └── tests/                # Backend tests
 ├── frontend/                 # React + TypeScript + Vite + Tailwind app
 │   ├── src/
@@ -56,8 +56,8 @@ Data contribution rules are in [data/README.md](data/README.md).
 - Node.js 20 or later and npm for the backend. Using Node.js 22 for both is
   recommended.
 - Docker Compose is optional and only needed for the container setup.
-- An AI provider API key is optional. The backend supports Gemini and OpenAI
-  for natural-language recommendations and rules Q&A.
+- A Gemini API key is optional. The backend uses Gemini for natural-language
+  recommendations and rules Q&A.
 
 ## Run locally
 
@@ -164,12 +164,17 @@ already be in use). From the repository root in PowerShell:
 ```powershell
 docker compose --env-file backend/.env up -d database
 docker compose --env-file backend/.env ps database
-docker compose --env-file backend/.env exec -T database sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /migrations/001_initial_schema.up.sql'
-docker compose --env-file backend/.env exec -T database sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /db-tests/verify-schema.sql'
+docker compose --env-file backend/.env exec -T database sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /init.sql'
+docker compose --env-file backend/.env exec -T database sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /seed.sql'
 ```
 
-Run the migration only on a fresh database. The schema smoke test runs in a
-transaction and rolls back its fixture rows.
+Run `/init.sql` only on a fresh database. It creates all 14 tables, the
+pgvector extension and restricted assistant-reader role/policies. `/seed.sql`
+can be re-run safely to upsert the initial game catalog from `data/games.csv`;
+rule documents are loaded separately with the RAG ingestion command. Do not
+re-run `/init.sql` against an existing database or volume. Back up existing
+databases before any schema change; this project does not currently have a
+migration runner.
 `docker compose down` stops the stack but preserves the named database volume.
 Do not use `down -v` unless you intend to delete the local database.
 Compose passes the database connection settings to the backend container.
@@ -237,8 +242,8 @@ demo flow until its integration is updated to this contract.
 | `PORT` | Backend | API port; defaults to `3000` |
 | `BACKEND_PORT` | Docker Compose | Host port for the backend API; defaults to `3000` |
 | `FRONTEND_ORIGIN` | Backend | Allowed browser origin |
-| `LLM_PROVIDER` | Backend only | `gemini` or `openai` |
-| `LLM_API_KEY` | Backend only | Provider credential; never expose to frontend |
+| `LLM_PROVIDER` | Backend only | `gemini` (the only supported provider) |
+| `LLM_API_KEY` | Backend only | Gemini API key; never expose to frontend |
 | `LLM_MODEL_FAST` | Backend only | Text generation model for recommendations and rules answers |
 | `LLM_MODEL_EMBED` | Backend only | Embedding model for rule retrieval |
 | `EMBED_DIM` | Backend only | Embedding dimensions; changing model/dimension requires re-ingestion |
@@ -269,6 +274,7 @@ The current backend routes are:
 | `GET /api/games` | Loads and filters `data/games.csv` |
 | `POST /api/recommend` | Applies hard catalog filters; can parse a consented natural-language prompt with the configured provider |
 | `POST /api/rules/ask` | Uses PostgreSQL full-text + vector retrieval and returns source-backed citations or abstains |
+| `POST /api/assistant/query` | Converts a consented natural-language question into a constrained read-only query, then explains only the returned rows |
 
 See [docs/openapi.yaml](docs/openapi.yaml) for the backend API contract.
 `frontend/openapi.discovery.yaml` is a separate frontend discovery/MSW draft; it
@@ -278,15 +284,28 @@ is not a substitute for the shared backend contract.
 
 - The backend currently returns catalog results as `{ items, total }`; the
   frontend discovery client expects an array plus pagination headers.
-- The backend recommendation endpoint accepts `prompt` with
-  `privacyConsent: true`, or structured `preferences`. The frontend client
-  currently sends a `query` and `excludedIds`.
+- The live recommendation page sends `prompt` with explicit
+  `privacyConsent: true`, then adapts the backend response to its result cards.
+  Played/disliked game IDs are filtered on the device and are not sent to the
+  provider.
+- The `/rules` page uses the same consented natural-language game discovery
+  flow, then lets the user choose a game before opening its rules Q&A. The
+  `/games/:gameId/rules` route remains available when a game is already selected.
 - Frontend mock handlers cover authentication, user shelves, game detail,
   learning/teaching, feedback and admin operations that are not implemented as
   backend routes.
-- PostgreSQL is connected for the Markdown rules ingestion and Q&A path only.
-  Account management, session persistence, and the remaining frontend flows
-  are not backed by the database yet.
+- PostgreSQL is connected for Markdown rules ingestion/Q&A and the constrained
+  natural-language database assistant. Account management, session persistence,
+  and the remaining frontend flows are not backed by the database yet.
+- `/api/assistant/query` lets the configured provider create a validated query
+  plan; backend code builds parameterized SQL and executes it in a read-only
+  transaction using `boardgame_assistant_reader`. The schema/query rules are
+  in `backend/src/ai/prompts/database_query.v1.md`; a separate grounded-answer
+  prompt uses only rows returned by the query. Only `games`, `mechanics`,
+  `game_mechanics`, and active `rule_documents`/`rule_chunks` are accessible.
+  Text matching is case-insensitive. `users`, `consents`, `feedback`,
+  `eval_questions`, and all user-owned tables are excluded; personal tables
+  remain unavailable until authenticated-user scoping is implemented.
 
 Align the contracts and implement the missing services before using the live
 frontend as an integrated application. Keep `docs/openapi.yaml` in sync with
@@ -299,9 +318,11 @@ backend behavior and review proposed API changes with the team.
   source and permission details in the same change.
 - `data/rules/` contains team-written rules material for permitted games. Do not
   add commercial rulebook text or assets without permission.
-- Frontend rule answers still run through local mock search. Backend
-  `/api/rules/ask` uses active PostgreSQL chunks and cites stored source
-  sections; it abstains rather than inventing an answer when evidence is absent.
+- In demo mode, frontend rule answers use local mock search. In live mode,
+  `/games/:gameId/rules` calls backend `/api/rules/ask` with explicit consent;
+  answers display citations from active PostgreSQL chunks, and abstentions are
+  surfaced when evidence is insufficient. Other frontend API flows remain
+  partially mocked.
 - The backend AI integration converts a prompt into structured filters;
   backend code, not the model, filters and ranks catalog candidates.
 - `eval/questions.json` and `eval/personas.json` are versioned evaluation

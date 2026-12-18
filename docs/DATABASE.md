@@ -4,7 +4,11 @@ This is the first persistence schema for the 13 entities in `docs/SPEC.md`,
 plus `rule_documents`, which records the provenance and lifecycle of RAG source
 files.
 It targets PostgreSQL 13 and requires the `pgvector` extension for `rule_chunks.embedding`.
-The reversible SQL migration is in `backend/src/db/migrations/`.
+Fresh installations use `backend/src/db/init.sql` for the complete schema and
+restricted assistant-reader role, followed by `backend/src/db/seeds/seed.sql` for
+catalog data. Existing databases retain their current schema and data; this
+repository does not currently include a migration runner or the former
+reversible migration files.
 
 ## Implemented RAG persistence
 
@@ -17,7 +21,7 @@ combines full-text and same-model vector rankings with reciprocal-rank fusion.
 The current ingester accepts only team-authored Markdown registered in
 `data/LICENSES.md`. It records the catalog source URL, license row, file hash,
 document version and check date; citations use numbered sections and a null
-page. Embeddings default to `text-embedding-3-small` with 1536 dimensions.
+page. Gemini embeddings default to `gemini-embedding-001` with 768 dimensions.
 Other database entities, chat history and account persistence are not yet
 connected to application features.
 
@@ -130,11 +134,10 @@ not silently disappear.
 
 - The core schema contains 14 tables: the 13 entities from `docs/SPEC.md` plus
   `rule_documents`. Install `pgvector` on the PostgreSQL 13 server before
-  applying the migration.
-  The migration creates the extension but the database role may need an
-  administrator to install it first.
+  applying `init.sql`. The initializer creates the extension, but the database
+  role may need an administrator to install it first.
 - `embedding` uses pgvector's unconstrained `vector` type. The current backend
-  defaults to `text-embedding-3-small` / 1536 dimensions, stores the model and
+  defaults to `gemini-embedding-001` / 768 dimensions, stores the model and
   dimensions with each chunk, and filters vector search by both values.
   Validate the returned vector dimension before persistence and search.
 - No ANN index is created yet. With the current small rules corpus, exact
@@ -150,15 +153,19 @@ not silently disappear.
 
 ## Migration and operational guidance
 
-Apply the `.up.sql` migration once using `ON_ERROR_STOP`; retain the matching
-`.down.sql` for development rollback. The down migration removes project tables
-in dependency order but intentionally leaves the `vector` extension installed
-because extensions can be shared by other schemas. Back up the database before
-production migrations.
+For a fresh database, apply `init.sql` once with `ON_ERROR_STOP`, then load
+`seeds/seed.sql`. The seed is idempotent and updates catalog fields for existing
+game IDs without changing their publication status. It does not create user
+data, mechanic assignments, rule documents/chunks, or evaluation rows: those
+require authenticated workflows, reviewed source data, RAG ingestion, or the
+versioned evaluation dataset. Never re-run `init.sql` against an existing
+database. Back up existing databases before schema changes and create a
+reviewed, reversible migration for each future change; a migration runner is
+not yet included.
 
-The migration has been applied to PostgreSQL 13 with pgvector in the local
-development environment. The schema smoke test and a transactional RAG
-repository integration test validate the current database. There is not yet a
-general migration runner, full catalog importer, authentication/session
-middleware, or persistence for the other application entities. Do not claim
-those features are live merely because their tables exist.
+The initializer and seed were validated against PostgreSQL 13 with pgvector in
+an isolated database. A transactional RAG repository integration test also
+validates retrieval. There is not yet a full catalog importer,
+authentication/session middleware, or persistence for the other application
+entities. Do not claim those features are live merely because their tables
+exist.
