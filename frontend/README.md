@@ -33,11 +33,21 @@ VITE_API_BASE_URL=
 ```
 
 Khởi động lại Vite. `/api` được proxy đến http://localhost:3000 trong dev.
-Khi backend chưa có endpoint, giao diện hiển thị lỗi kết nối hoặc lỗi API.
+Ở chế độ live, `/games/:gameId/rules` gọi `POST /api/rules/ask` theo hợp đồng
+ở `../docs/openapi.yaml`; các luồng còn lại vẫn có thể cần mock hoặc endpoint
+backend riêng.
 `frontend/openapi.discovery.yaml` tham chiếu schema Game trong `docs/openapi.yaml`
 và mô tả các API của bản thử MSW để nhóm backend duyệt.
 Nếu gọi backend ở origin khác, đặt `VITE_API_BASE_URL` và cấu hình cookie/CORS,
 CSRF phía backend đúng với môi trường. Không đặt khóa LLM vào biến `VITE_*`.
+Trang hỏi luật yêu cầu người dùng đồng ý trước khi gửi câu hỏi đến nhà cung cấp
+AI. Câu trả lời hiển thị mục, đoạn trích và liên kết nguồn; nếu tài liệu không
+đủ bằng chứng, trang hiển thị trạng thái không tìm thấy thay vì tự tạo đáp án.
+Gợi ý tự nhiên ở chế độ live cũng yêu cầu consent và dùng API backend; game đã
+chơi/không thích được lọc trong trình duyệt, không gửi danh sách ID lên AI.
+Mục Hỏi đáp luật bắt đầu tại `/rules`: người dùng mô tả nhu cầu, xem game được
+gợi ý rồi chọn “Hỏi luật game này”. Đường dẫn `/games/:gameId/rules` vẫn dùng
+được khi đã chọn game từ trang học luật hoặc trang khác.
 
 ## Các luồng đã triển khai
 
@@ -50,6 +60,10 @@ CSRF phía backend đúng với môi trường. Không đặt khóa LLM vào bi�
 - `/library`: kệ cá nhân, lọc nhãn, thống kê, chỉnh sửa; khách lưu IndexedDB.
 - `/onboarding`: chọn game đã chơi, chấm điểm hoặc bỏ qua.
 - `/login`, `/register`: giao diện tài khoản và hộp thoại gộp kệ. MSW mô phỏng phiên của tab.
+- `/games/:gameId/rules`: dùng RAG backend ở chế độ live; demo vẫn dùng tìm kiếm
+  từ khóa MSW. Feedback báo sai vẫn cần endpoint backend riêng.
+- `/rules`: tìm game bằng mô tả tự nhiên rồi chọn game để mở hỏi đáp luật;
+  chế độ live yêu cầu consent trước khi gửi mô tả đến AI.
 
 ## Kiểm chứng
 

@@ -1,13 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { z } from 'zod';
-import { env } from '../../config/env';
 import { ApiError } from '../../errors';
 import type { RuleChunk, RuleGame } from '../rag/types';
-import {
-  embedTexts as embedWithOpenAI,
-  generateJson as generateJsonWithOpenAI,
-} from '../rag/openai';
 import {
   embedQuery as embedQueryWithGemini,
   embedTexts as embedWithGemini,
@@ -25,23 +20,11 @@ const answerSchema = z.object({
   used_chunk_ids: z.array(z.string().uuid()).max(8),
 }).strict();
 
-const provider = env.LLM_PROVIDER === 'gemini'
-  ? {
-      embedTexts: embedWithGemini,
-      embedQuery: embedQueryWithGemini,
-      generateJson: generateJsonWithGemini,
-    }
-  : {
-      embedTexts: embedWithOpenAI,
-      embedQuery: async (text: string) => {
-        const [embedding] = await embedWithOpenAI([text]);
-        if (!embedding) {
-          throw new ApiError(502, 'AI_INVALID_RESPONSE', 'The embedding provider returned no query vector.');
-        }
-        return embedding;
-      },
-      generateJson: generateJsonWithOpenAI,
-    };
+const provider = {
+  embedTexts: embedWithGemini,
+  embedQuery: embedQueryWithGemini,
+  generateJson: generateJsonWithGemini,
+};
 
 async function generateRulesAnswer(
   game: RuleGame,
