@@ -95,9 +95,16 @@ export const handlers = [
     const failed = await fault();
     if (failed) return failed;
     const params = new URL(request.url).searchParams;
-    for (const key of ['players', 'time', 'weight', 'page']) {
+    for (const key of ['players', 'maxDuration', 'maxWeight', 'page', 'pageSize']) {
       const value = params.get(key);
-      if (value && (!Number.isFinite(Number(value)) || Number(value) <= 0))
+      const number = Number(value);
+      if (value && (
+        !Number.isFinite(number) ||
+        number <= 0 ||
+        (key !== 'maxWeight' && !Number.isInteger(number)) ||
+        (key === 'page' && number > 1_000_000) ||
+        (key === 'pageSize' && number > 100)
+      ))
         return error('Bộ lọc không hợp lệ.');
     }
     const rulesOnly = params.get('source') === 'rules';
@@ -107,9 +114,10 @@ export const handlers = [
         ? studyGames
         : filterGames(combinedGames(), params);
     const page = Math.max(1, Math.floor(Number(params.get('page') || 1)));
-    const items = rulesOnly ? all : all.slice((page - 1) * 6, page * 6);
-    return HttpResponse.json(items, {
-      headers: { 'X-Total-Count': String(all.length), 'X-Page-Size': '6' },
+    const pageSize = Math.min(100, Math.max(1, Math.floor(Number(params.get('pageSize') || 6))));
+    const items = all.slice((page - 1) * pageSize, page * pageSize);
+    return HttpResponse.json({ items, total: all.length, page, pageSize }, {
+      headers: { 'X-Total-Count': String(all.length), 'X-Page-Size': String(pageSize) },
     });
   }),
   http.get('*/api/games/:id', async ({ params }) => {
@@ -137,16 +145,11 @@ export const handlers = [
         id: `demo-${email}`,
         name: parsed.data.name?.trim() || email.split('@')[0],
         email,
+        role: 'user',
       };
       sessionStorage.setItem('bga-demo-user', JSON.stringify(user));
       return HttpResponse.json(user, { status: action === 'register' ? 201 : 200 });
     }),
-  ),
-  http.post('*/api/auth/google', () =>
-    error(
-      'Đăng nhập Google cần kết nối dịch vụ tài khoản thật. Bạn có thể dùng biểu mẫu trải nghiệm.',
-      503,
-    ),
   ),
   http.post('*/api/auth/logout', () => {
     sessionStorage.removeItem('bga-demo-user');

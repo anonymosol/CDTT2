@@ -37,6 +37,8 @@ export const liveGameSchema = gameSchema.extend({
 export const liveCatalogSchema = z.object({
   items: z.array(liveGameSchema),
   total: z.number().int().nonnegative(),
+  page: z.number().int().positive(),
+  pageSize: z.number().int().positive(),
 });
 
 export const liveRecommendationSchema = z.object({

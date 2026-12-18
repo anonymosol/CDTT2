@@ -2,7 +2,7 @@ import createClient from 'openapi-fetch';
 import { z } from 'zod';
 import type { paths } from './schema';
 import type { paths as LivePaths } from './schema.live';
-import { genreLabels, liveCatalogSchema, normalizeSearch } from './catalog';
+import { liveCatalogSchema } from './catalog';
 import {
   gameSchema,
   isDemo,
@@ -98,16 +98,35 @@ export type Filters = {
   weight?: number;
   genre?: string;
   page?: number;
+  pageSize?: number;
 };
 
 const PAGE_SIZE = 6;
+const catalogResponseSchema = z.object({
+  items: z.array(gameSchema),
+  total: z.number().int().nonnegative(),
+  page: z.number().int().positive(),
+  pageSize: z.number().int().positive(),
+});
 
 async function liveCatalog(filters: Filters, signal?: AbortSignal) {
   const result = await publicClient.GET('/api/games', {
-    params: { query: { players: filters.players, maxDuration: filters.time, maxWeight: filters.weight } },
+    params: { query: gameQuery(filters) },
     signal,
   });
-  return check(result, liveCatalogSchema).items;
+  return check(result, liveCatalogSchema);
+}
+
+function gameQuery(filters: Filters) {
+  return {
+    q: filters.q?.trim() || undefined,
+    players: filters.players,
+    maxDuration: filters.time,
+    genre: filters.genre,
+    maxWeight: filters.weight,
+    page: filters.page ?? 1,
+    pageSize: filters.pageSize ?? PAGE_SIZE,
+  };
 }
 
 const BASE = `${API_BASE_URL.replace(/\/$/, '')}/api`;
@@ -156,9 +175,10 @@ function formatRecommendationInterpretation(
   const summary = details.length
     ? `Bộ lọc nhận diện: ${details.join(', ')}.`
     : 'AI chưa nhận diện bộ lọc cụ thể; kết quả dựa trên danh mục game.';
+  const source = 'Game được truy vấn từ danh mục PostgreSQL.';
   return hiddenGameCount > 0
-    ? `${summary} Game đã chơi hoặc không thích được lọc trên thiết bị.`
-    : summary;
+    ? `${summary} Game đã chơi hoặc không thích được lọc trên thiết bị. ${source}`
+    : `${summary} ${source}`;
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -192,29 +212,13 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export const api = {
   async games(filters: Filters = {}, signal?: AbortSignal) {
     if (!isDemo) {
-      const catalog = await liveCatalog(filters, signal);
-      const keyword = normalizeSearch(filters.q?.trim() ?? '');
-      // The server has no text search or pagination. Some catalog rows also
-      // arrive with several genre codes in a single string.
-      const genre = normalizeSearch(filters.genre?.trim() ?? '');
-      const matches = catalog.filter((game) =>
-        normalizeSearch(game.name + ' ' + (game.description ?? '')).includes(keyword) &&
-        (!genre || game.genres.some((code) =>
-          code === genre || normalizeSearch(genreLabels.get(code) ?? code) === genre,
-        )),
-      );
-      const start = (Math.max(1, Math.floor(filters.page ?? 1)) - 1) * PAGE_SIZE;
-      return { items: matches.slice(start, start + PAGE_SIZE), total: matches.length, pageSize: PAGE_SIZE };
+      return liveCatalog(filters, signal);
     }
-    const result = await client.GET('/api/games', { params: { query: filters }, signal });
-    const items = check(result, z.array(gameSchema));
-    const count = result.response.headers.get('X-Total-Count');
-    const pageSize = Number(result.response.headers.get('X-Page-Size'));
-    return {
-      items,
-      total: count !== null && Number.isFinite(Number(count)) ? Number(count) : null,
-      pageSize: pageSize > 0 ? pageSize : PAGE_SIZE,
-    };
+    const result = await client.GET('/api/games', {
+      params: { query: gameQuery(filters) },
+      signal,
+    });
+    return check(result, catalogResponseSchema);
   },
   async game(id: string, signal?: AbortSignal) {
     const result = await client.GET('/api/games/{id}', {
@@ -223,7 +227,8 @@ export const api = {
       signal,
     });
     if (!isDemo && result.response.status === 404) {
-      const game = (await liveCatalog({}, signal)).find((item) => item.id === id);
+      const catalog = await liveCatalog({ page: 1, pageSize: 100 }, signal);
+      const game = catalog.items.find((item) => item.id === id);
       if (game) return game;
       throw new ApiError('Không tìm thấy boardgame này.', 404);
     }
@@ -288,9 +293,6 @@ export const api = {
     const result = await client.POST('/api/auth/logout');
     if (!result.response.ok && result.response.status !== 401) check(result, z.unknown());
   },
-  async google() {
-    return check(await client.POST('/api/auth/google'), z.object({ url: z.string().url() }));
-  },
   async shelf() {
     return check(await client.GET('/api/me/games'), z.array(userGameSchema));
   },
@@ -302,6 +304,12 @@ export const api = {
       }),
       userGameSchema,
     );
+  },
+  async removeFromShelf(gameId: string) {
+    const result = await client.DELETE('/api/me/games/{gameId}', {
+      params: { path: { gameId } },
+    });
+    if (!result.response.ok) check(result, z.unknown());
   },
   async merge(games: UserGame[]) {
     return check(

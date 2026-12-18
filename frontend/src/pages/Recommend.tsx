@@ -157,7 +157,7 @@ export function Recommend() {
               {result.interpretation && <p className="muted">{result.interpretation}</p>}
             </div>
             <span className="result-mode">
-              {result.mode === 'demo' ? 'Gợi ý mẫu' : 'Gợi ý từ dịch vụ'}
+              {result.mode === 'demo' ? 'Gợi ý mẫu' : 'Danh mục PostgreSQL'}
             </span>
           </div>
           <p className="submitted-query">“{submitted}”</p>

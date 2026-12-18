@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router';
 import { ArrowRight, Dice5, ShieldCheck } from 'lucide-react';
-import { api, errorMessage } from '../api/client';
+import { errorMessage } from '../api/client';
 import { credentialsSchema, isDemo } from '../api/models';
 import { useApp } from '../store/AppProvider';
 
@@ -34,20 +34,6 @@ export function Auth({ mode }: { mode: 'login' | 'register' }) {
     } catch (error) {
       setError(errorMessage(error));
     } finally {
-      setBusy(false);
-    }
-  }
-  async function google() {
-    setBusy(true);
-    setError('');
-    try {
-      const { url } = await api.google();
-      const target = new URL(url);
-      if (target.origin !== window.location.origin)
-        throw new Error('OAuth redirect must be same-origin');
-      window.location.assign(target.href);
-    } catch (error) {
-      setError(errorMessage(error));
       setBusy(false);
     }
   }
@@ -136,18 +122,6 @@ export function Auth({ mode }: { mode: 'login' | 'register' }) {
             <ArrowRight size={17} />
           </button>
         </form>
-        <div className="auth-or">
-          <span />
-          hoặc
-          <span />
-        </div>
-        <button
-          className="button secondary auth-submit"
-          disabled={busy}
-          onClick={() => void google()}
-        >
-          <span className="google-g">G</span>Tiếp tục với Google
-        </button>
         <p className="auth-switch">
           {mode === 'login' ? 'Chưa có tài khoản?' : 'Đã có tài khoản?'}{' '}
           <Link to={mode === 'login' ? '/register' : '/login'}>

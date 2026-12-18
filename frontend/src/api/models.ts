@@ -13,10 +13,10 @@ export const shelfLabels: Record<ShelfFlag, string> = {
 export const gameSchema = z.object({
   id: z.string(),
   name: z.string(),
-  minPlayers: z.number().int().positive().optional(),
-  maxPlayers: z.number().int().positive().optional(),
-  minPlayTime: z.number().int().positive().optional(),
-  maxPlayTime: z.number().int().positive().optional(),
+  minPlayers: z.number().int().positive().nullable().optional(),
+  maxPlayers: z.number().int().positive().nullable().optional(),
+  minPlayTime: z.number().int().positive().nullable().optional(),
+  maxPlayTime: z.number().int().positive().nullable().optional(),
   duration: z.number().int().positive().optional(),
   weight: z.number().min(1).max(5).optional(),
   minAge: z.number().int().nonnegative().optional(),
@@ -29,7 +29,12 @@ export const gameSchema = z.object({
   color: z.string().optional(),
 });
 export type Game = z.infer<typeof gameSchema>;
-export const userSchema = z.object({ id: z.string(), name: z.string(), email: z.email() });
+export const userSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  email: z.email(),
+  role: z.enum(['user', 'admin']),
+});
 export const userGameSchema = z.object({
   gameId: z.string(),
   played: z.boolean(),

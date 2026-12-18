@@ -14,6 +14,7 @@ import AdminPage from './pages/AdminPage';
 import TeachPage from './pages/TeachPage';
 import ScoreToolPage from './pages/ScoreToolPage';
 import { EmptyState, ExploreLink } from './components/ui';
+import { RequireAdmin } from './components/RequireAdmin';
 
 export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -50,7 +51,14 @@ export default function App() {
         <Route path="library" element={<Library />} />
         <Route path="onboarding" element={<Onboarding />} />
         <Route path="tools/score" element={<ScoreToolPage />} />
-        <Route path="admin" element={<AdminPage />} />
+        <Route
+          path="admin"
+          element={
+            <RequireAdmin>
+              <AdminPage />
+            </RequireAdmin>
+          }
+        />
         <Route path="login" element={<Auth key="login" mode="login" />} />
         <Route path="register" element={<Auth key="register" mode="register" />} />
         <Route

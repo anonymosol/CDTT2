@@ -203,12 +203,14 @@ export const normalize = (text: string) =>
 export function filterGames(catalog: Game[], params: URLSearchParams) {
   return catalog.filter((game) => {
     const players = Number(params.get('players')),
-      time = Number(params.get('time')),
-      weight = Number(params.get('weight'));
+      time = Number(params.get('maxDuration') ?? params.get('time')),
+      weight = Number(params.get('maxWeight') ?? params.get('weight'));
     return (
       (!players ||
         (game.minPlayers !== undefined &&
+          game.minPlayers !== null &&
           game.maxPlayers !== undefined &&
+          game.maxPlayers !== null &&
           game.minPlayers <= players &&
           game.maxPlayers >= players)) &&
       (!time || (game.duration !== undefined && game.duration <= time)) &&

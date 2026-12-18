@@ -156,7 +156,7 @@ export function Layout() {
           <NavLink to="/rules">Hỏi đáp luật</NavLink>
           <NavLink to="/games/ti-len/teach">Dạy luật</NavLink>
           <NavLink to="/tools/score">Công cụ tính điểm</NavLink>
-          <NavLink to="/admin">Quản trị</NavLink>
+          {user?.role === 'admin' && <NavLink to="/admin">Quản trị</NavLink>}
         </nav>
         <div className="sidebar-guide">
           <span className="guide-icon">

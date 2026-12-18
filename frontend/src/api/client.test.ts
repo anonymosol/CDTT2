@@ -11,7 +11,7 @@ describe('API client', () => {
     let requestedUrl = '';
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       requestedUrl = input instanceof Request ? input.url : String(input);
-      return new Response(JSON.stringify([]), {
+      return new Response(JSON.stringify({ items: [], total: 0, page: 1, pageSize: 6 }), {
         status: 200,
         headers: { 'X-Total-Count': '0', 'X-Page-Size': '6' },
       });
@@ -22,7 +22,9 @@ describe('API client', () => {
 
     const query = new URL(requestedUrl).searchParams;
     expect(query.get('players')).toBe('4');
-    expect(query.get('time')).toBe('60');
+    expect(query.get('maxDuration')).toBe('60');
+    expect(query.get('page')).toBe('1');
+    expect(query.get('pageSize')).toBe('6');
     expect(query.get('genre')).toBe('strategy');
   });
 
