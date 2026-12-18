@@ -4,12 +4,14 @@
 BEGIN;
 
 CREATE EXTENSION IF NOT EXISTS vector;
+CREATE EXTENSION IF NOT EXISTS unaccent;
 
 CREATE TABLE users (
   id uuid PRIMARY KEY,
   email text NOT NULL,
   display_name text NOT NULL CHECK (length(trim(display_name)) BETWEEN 1 AND 120),
   password_hash text,
+  role text NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'admin')),
   auth_provider text,
   provider_subject text,
   created_at timestamptz NOT NULL DEFAULT now(),
@@ -28,13 +30,22 @@ CREATE UNIQUE INDEX users_provider_subject_unique
   ON users (auth_provider, provider_subject)
   WHERE auth_provider IS NOT NULL;
 
+CREATE TABLE auth_sessions (
+  token_hash char(64) PRIMARY KEY CHECK (token_hash ~ '^[0-9a-f]{64}$'),
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz NOT NULL CHECK (expires_at > created_at)
+);
+CREATE INDEX auth_sessions_user_expires_idx ON auth_sessions (user_id, expires_at);
+CREATE INDEX auth_sessions_expires_idx ON auth_sessions (expires_at);
+
 CREATE TABLE games (
   id text PRIMARY KEY CHECK (id ~ '^[a-z0-9]+(-[a-z0-9]+)*$'),
   name text NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 200),
   min_players smallint NOT NULL CHECK (min_players BETWEEN 1 AND 20),
-  max_players smallint NOT NULL CHECK (max_players BETWEEN min_players AND 20),
-  min_play_time integer NOT NULL CHECK (min_play_time > 0),
-  max_play_time integer NOT NULL CHECK (max_play_time >= min_play_time),
+  max_players smallint CHECK (max_players BETWEEN min_players AND 20),
+  min_play_time integer CHECK (min_play_time > 0),
+  max_play_time integer CHECK (max_play_time >= min_play_time),
   weight numeric(2, 1) NOT NULL CHECK (weight BETWEEN 1 AND 5),
   genres text[] NOT NULL DEFAULT '{}',
   description text NOT NULL DEFAULT '',
@@ -42,7 +53,11 @@ CREATE TABLE games (
   status text NOT NULL DEFAULT 'published'
     CHECK (status IN ('draft', 'published', 'archived')),
   created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now()
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT games_play_time_pair_check CHECK (
+    (min_play_time IS NULL AND max_play_time IS NULL)
+    OR (min_play_time IS NOT NULL AND max_play_time IS NOT NULL)
+  )
 );
 CREATE INDEX games_published_players_idx
   ON games (min_players, max_players)
