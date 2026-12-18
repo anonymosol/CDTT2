@@ -1,15 +1,22 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
+import {
+  gameCatalogRepository,
+  type GameCatalogRepository,
+} from '../db/gameCatalogRepository';
 import { ApiError } from '../errors';
-import type { Game } from '../services/gameCatalog';
 import {
   explainMatch,
-  filterGames,
   parseNaturalLanguage,
   type Preferences,
   preferencesSchema,
 } from '../services/recommendation';
+
+export type RecommendationParser = (
+  prompt: string,
+  availableGenres: string[],
+) => Promise<Preferences>;
 
 const requestSchema = z.object({
   prompt: z.string().trim().min(1).max(1000).optional(),
@@ -23,7 +30,10 @@ const requestSchema = z.object({
   message: 'Provide structured preferences or consent to send a prompt for processing.',
 });
 
-export function createRecommendationRouter(games: Game[]) {
+export function createRecommendationRouter(
+  catalog: GameCatalogRepository = gameCatalogRepository,
+  parsePrompt: RecommendationParser = parseNaturalLanguage,
+) {
   const router = Router();
   const requestLimit = rateLimit({
     windowMs: 60_000,
@@ -54,12 +64,21 @@ export function createRecommendationRouter(games: Game[]) {
       if (request.data.preferences) {
         preferences = request.data.preferences;
       } else if (request.data.prompt) {
-        preferences = await parseNaturalLanguage(request.data.prompt);
+        const availableGenres = await catalog.listGenres();
+        preferences = await parsePrompt(request.data.prompt, availableGenres);
       } else {
         throw new ApiError(400, 'INVALID_REQUEST', 'Provide a prompt or valid structured preferences.');
       }
 
-      const results = filterGames(games, preferences, request.data.limit).map((game) => ({
+      const { items } = await catalog.list({
+        players: preferences.players,
+        maxDuration: preferences.maxDuration,
+        genre: preferences.genres,
+        maxWeight: preferences.maxWeight,
+        page: 1,
+        pageSize: 100,
+      });
+      const results = items.slice(0, request.data.limit).map((game) => ({
         ...game,
         reason: explainMatch(game, preferences),
       }));

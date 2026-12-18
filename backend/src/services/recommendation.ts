@@ -1,8 +1,15 @@
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import { z } from 'zod';
 import { llmClient } from '../ai/llm/client';
 import { env } from '../config/env';
 import { ApiError } from '../errors';
 import type { Game } from './gameCatalog';
+
+const recommendationPrompt = readFile(
+  resolve(__dirname, '..', 'ai', 'prompts', 'recommendation.v1.md'),
+  'utf8',
+);
 
 export const preferencesSchema = z.object({
   players: z.number().int().min(1).max(20).optional(),
@@ -42,7 +49,10 @@ export function filterGames(games: Game[], preferences: Preferences, limit = 5):
     .slice(0, limit);
 }
 
-export async function parseNaturalLanguage(prompt: string): Promise<Preferences> {
+export async function parseNaturalLanguage(
+  prompt: string,
+  availableGenres: string[] = [],
+): Promise<Preferences> {
   if (!env.LLM_API_KEY) {
     throw new ApiError(
       503,
@@ -54,8 +64,8 @@ export async function parseNaturalLanguage(prompt: string): Promise<Preferences>
   let content: string;
   try {
     content = await llmClient.generateJson(
-      'Convert a boardgame request into JSON filters only. Use optional keys players (integer), maxDuration (minutes), genres (array of short strings), maxWeight (1.0 to 5.0). Do not guess missing preferences. Return {} when no filters can be inferred.',
-      prompt,
+      await recommendationPrompt,
+      JSON.stringify({ request: prompt, availableGenres }),
     );
   } catch (error) {
     if (error instanceof ApiError) throw error;
@@ -73,14 +83,37 @@ export async function parseNaturalLanguage(prompt: string): Promise<Preferences>
   if (!parsed.success) {
     throw new ApiError(502, 'AI_INVALID_RESPONSE', 'The AI provider returned invalid preferences.');
   }
-  return parsed.data;
+
+  const genreLookup = new Map(availableGenres.map((genre) => [genre.toLowerCase(), genre]));
+  const genres = parsed.data.genres?.map((genre) => {
+    const canonicalGenre = genreLookup.get(genre.toLowerCase());
+    if (!canonicalGenre) {
+      throw new ApiError(
+        502,
+        'AI_INVALID_RESPONSE',
+        'The recommendation provider returned a genre outside the published catalog.',
+      );
+    }
+    return canonicalGenre;
+  });
+  return {
+    ...parsed.data,
+    ...(genres ? { genres: [...new Set(genres)] } : {}),
+  };
 }
 
-export function explainMatch(game: Game, preferences: Preferences): string {
+export function explainMatch(
+  game: { genres: string[]; weight: number; maxPlayTime: number | null },
+  preferences: Preferences,
+): string {
   const details: string[] = [];
   if (preferences.players !== undefined) details.push(`supports ${preferences.players} players`);
-  if (preferences.maxDuration !== undefined) details.push(`plays in about ${game.maxPlayTime} minutes or less`);
-  if (preferences.genres?.length) details.push(`matches ${game.genres.join(', ')}`);
+  if (preferences.maxDuration !== undefined && game.maxPlayTime !== null) {
+    details.push(`plays in about ${game.maxPlayTime} minutes or less`);
+  }
+  const requestedGenres = new Set((preferences.genres ?? []).map((genre) => genre.toLowerCase()));
+  const matchedGenres = game.genres.filter((genre) => requestedGenres.has(genre.toLowerCase()));
+  if (matchedGenres.length) details.push(`matches ${matchedGenres.join(', ')}`);
   if (preferences.maxWeight !== undefined) details.push(`has a complexity rating of ${game.weight}/5`);
   return details.length > 0 ? `Recommended because it ${details.join(' and ')}.` : 'Matches the available game catalog.';
 }

@@ -5,12 +5,12 @@ import { z } from 'zod';
 import { ApiError } from '../../../errors';
 import { llmClient } from '../../llm/client';
 import { dbPool } from '../../../db/pool';
+import { gameCatalogRepository } from '../../../db/gameCatalogRepository';
 import {
   activateRuleDocument,
   createOrReuseStagingDocument,
   markRuleDocumentFailed,
 } from '../../../db/ruleRepository';
-import { loadGames } from '../../../services/gameCatalog';
 import { env } from '../../../config/env';
 import { chunkMarkdown } from '../chunkMarkdown';
 
@@ -66,8 +66,8 @@ export async function ingestMarkdownRules(rawOptions: IngestOptions) {
     throw new ApiError(503, 'AI_NOT_CONFIGURED', 'Rules ingestion requires a configured AI provider API key.');
   }
 
-  const game = loadGames().find((candidate) => candidate.id === options.gameId);
-  if (!game) throw new Error(`Game "${options.gameId}" does not exist in data/games.csv.`);
+  const game = await gameCatalogRepository.findById(options.gameId);
+  if (!game) throw new Error(`Published game "${options.gameId}" does not exist in PostgreSQL.`);
   const sourceLicense = await loadRegisteredSourceLicense(game.id, game.sourceUrl);
 
   const sourcePath = resolve(process.cwd(), '..', 'data', 'rules', `${options.gameId}.md`);

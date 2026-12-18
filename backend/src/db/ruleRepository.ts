@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
-import type { Game } from '../services/gameCatalog';
+import type { CatalogGame } from './gameCatalogRepository';
 import type { RuleChunk, RuleGame } from '../ai/rag/types';
 import type { MarkdownChunk } from '../ai/rag/chunkMarkdown';
 import { env } from '../config/env';
@@ -126,7 +126,7 @@ export type StagedRuleDocument = {
 
 export async function insertCatalogGameIfMissing(
   client: PoolClient,
-  game: Game,
+  game: CatalogGame,
 ): Promise<void> {
   await client.query(
     `INSERT INTO games (
@@ -152,7 +152,7 @@ export async function insertCatalogGameIfMissing(
 
 export async function createOrReuseStagingDocument(
   pool: Pool,
-  game: Game,
+  game: CatalogGame,
   fileName: string,
   contentHash: string,
   sourceLicense: string,
