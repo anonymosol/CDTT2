@@ -1,3 +1,6 @@
+-- Fresh database bootstrap: schema and restricted assistant reader role.
+-- Requires PostgreSQL 13 with pgvector available. Apply only to an empty database.
+
 BEGIN;
 
 CREATE EXTENSION IF NOT EXISTS vector;
@@ -309,5 +312,72 @@ CREATE TABLE eval_questions (
 CREATE INDEX eval_questions_game_type_idx
   ON eval_questions (game_id, question_type)
   WHERE active;
+
+DO $$
+BEGIN
+  CREATE ROLE boardgame_assistant_reader NOLOGIN;
+EXCEPTION
+  WHEN duplicate_object THEN NULL;
+END
+$$;
+
+ALTER ROLE boardgame_assistant_reader
+  NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT;
+
+REVOKE ALL ON SCHEMA public FROM boardgame_assistant_reader;
+REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM boardgame_assistant_reader;
+GRANT boardgame_assistant_reader TO CURRENT_USER;
+GRANT USAGE ON SCHEMA public TO boardgame_assistant_reader;
+GRANT SELECT ON TABLE games, mechanics, game_mechanics, rule_documents, rule_chunks
+  TO boardgame_assistant_reader;
+
+ALTER TABLE games ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS assistant_reader_published_games ON games;
+CREATE POLICY assistant_reader_published_games ON games
+  FOR SELECT TO boardgame_assistant_reader
+  USING (status = 'published');
+
+ALTER TABLE game_mechanics ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS assistant_reader_published_game_mechanics ON game_mechanics;
+CREATE POLICY assistant_reader_published_game_mechanics ON game_mechanics
+  FOR SELECT TO boardgame_assistant_reader
+  USING (
+    EXISTS (
+      SELECT 1 FROM games g
+      WHERE g.id = game_mechanics.game_id AND g.status = 'published'
+    )
+  );
+
+ALTER TABLE rule_documents ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS assistant_reader_active_rule_documents ON rule_documents;
+CREATE POLICY assistant_reader_active_rule_documents ON rule_documents
+  FOR SELECT TO boardgame_assistant_reader
+  USING (
+    status = 'ingested'
+    AND is_active = true
+    AND EXISTS (
+      SELECT 1 FROM games g
+      WHERE g.id = rule_documents.game_id AND g.status = 'published'
+    )
+  );
+
+ALTER TABLE rule_chunks ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS assistant_reader_active_rule_chunks ON rule_chunks;
+CREATE POLICY assistant_reader_active_rule_chunks ON rule_chunks
+  FOR SELECT TO boardgame_assistant_reader
+  USING (
+    EXISTS (
+      SELECT 1
+      FROM rule_documents d
+      WHERE d.id = rule_chunks.rule_document_id
+        AND d.game_id = rule_chunks.game_id
+        AND d.status = 'ingested'
+        AND d.is_active = true
+        AND EXISTS (
+          SELECT 1 FROM games g
+          WHERE g.id = rule_chunks.game_id AND g.status = 'published'
+        )
+    )
+  );
 
 COMMIT;
