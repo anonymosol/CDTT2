@@ -42,23 +42,30 @@ export interface LearnPack {
   game: Game;
 }
 
-/** POST /api/rules/ask — theo khung sườn: answer, found, citations (mục). */
+/** POST /api/rules/ask — aligned with docs/openapi.yaml. */
 export interface Citation {
+  chunkId: string;
   gameId: string;
+  source: string;
+  sourceUrl: string;
   section: string;
-  title: string;
+  sectionTitle: string;
+  page: number | null;
   snippet: string;
+  documentVersion: number;
 }
 
 export interface RulesAnswer {
   found: boolean;
   answer: string;
   citations: Citation[];
+  reasonCode: 'no_active_rules' | 'evidence_insufficient' | null;
 }
 
 export interface AskPayload {
   gameId: string;
   question: string;
+  privacyConsent: true;
 }
 
 export type FeedbackKind = 'correct' | 'wrong';

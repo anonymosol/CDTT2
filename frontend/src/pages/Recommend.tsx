@@ -17,6 +17,7 @@ export function Recommend() {
   const [result, setResult] = useState<Recommendations>();
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [privacyConsent, setPrivacyConsent] = useState(false);
   const { records } = useApp();
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
@@ -25,6 +26,10 @@ export function Recommend() {
     if (loading) return;
     if (query.trim().length < 3 || query.trim().length > 1000) {
       setError('Hãy mô tả nhu cầu từ 3 đến 1.000 ký tự.');
+      return;
+    }
+    if (!isDemo && !privacyConsent) {
+      setError('Đồng ý gửi mô tả buổi chơi đến nhà cung cấp AI trước khi tiếp tục.');
       return;
     }
     request.current?.abort();
@@ -41,6 +46,7 @@ export function Recommend() {
           .filter((record) => record.disliked || (excludePlayed && record.played))
           .map((record) => record.gameId),
         controller.signal,
+        privacyConsent,
       );
       if (!controller.signal.aborted) setResult(response);
     } catch (error) {
@@ -85,7 +91,7 @@ export function Recommend() {
             <button
               className="button primary"
               type="submit"
-              disabled={loading || query.trim().length < 3}
+              disabled={loading || query.trim().length < 3 || (!isDemo && !privacyConsent)}
             >
               {loading ? 'Đang tìm game…' : 'Tìm game phù hợp'}
               <Send size={16} />
@@ -99,6 +105,19 @@ export function Recommend() {
             />
             Ẩn game đã chơi; luôn loại game đã đánh dấu không thích
           </label>
+          {!isDemo && (
+            <label className="checkbox-label">
+              <input
+                type="checkbox"
+                checked={privacyConsent}
+                onChange={(event) => {
+                  setPrivacyConsent(event.target.checked);
+                  setError('');
+                }}
+              />
+              Tôi đồng ý gửi mô tả buổi chơi đến nhà cung cấp AI để phân tích.
+            </label>
+          )}
         </form>
         <div className="example-chips">
           <span>Thử một ý tưởng:</span>
