@@ -4,33 +4,46 @@ This is the first persistence schema for the 13 entities in `docs/SPEC.md`,
 plus `rule_documents`, which records the provenance and lifecycle of RAG source
 files.
 It targets PostgreSQL 13 and requires the `pgvector` extension for `rule_chunks.embedding`.
-Fresh installations use `backend/src/db/init.sql` for the complete schema and
-restricted assistant-reader role, followed by `backend/src/db/seeds/seed.sql` for
-catalog data. Existing databases retain their current schema and data; this
-repository does not currently include a migration runner or the former
-reversible migration files.
+Fresh Compose volumes automatically run `backend/src/db/init.sql` for the
+complete schema and restricted assistant-reader role, followed by
+`backend/src/db/seeds/seed.sql` for catalog data. Existing databases retain their current schema and data; this
+repository does not currently include a general migration runner or the
+former baseline migration files. Incremental schema changes are applied
+manually from `backend/src/db/migrations/`.
 
 ## Implemented RAG persistence
 
-The backend now has a PostgreSQL connection pool in `backend/src/db/pool.ts`
-and a parameterized rules repository in `backend/src/db/ruleRepository.ts`.
+The backend has a PostgreSQL connection pool in `backend/src/db/pool.ts`, a
+parameterized game catalog repository in
+`backend/src/db/gameCatalogRepository.ts`, and a rules repository in
+`backend/src/db/ruleRepository.ts`. The discovery API reads published games
+from PostgreSQL and supports server-side search, filters, and pagination.
+Natural-language recommendations use the same published catalog: Gemini
+returns validated preference filters using the database's current genre
+vocabulary, then the backend executes parameterized SQL. The model never emits
+or executes SQL. `data/games.csv` is an import/seed source, not a separate
+runtime recommendation catalog.
 Rules ingestion uses the schema's `rule_documents` and `rule_chunks` tables;
 the Q&A path filters to published games and active, ingested documents, then
 combines full-text and same-model vector rankings with reciprocal-rank fusion.
 
-The current ingester accepts only team-authored Markdown registered in
-`data/LICENSES.md`. It records the catalog source URL, license row, file hash,
-document version and check date; citations use numbered sections and a null
-page. Gemini embeddings default to `gemini-embedding-001` with 768 dimensions.
-Other database entities, chat history and account persistence are not yet
-connected to application features.
+The current ingester reads published games from PostgreSQL and accepts
+team-authored Markdown registered in `data/LICENSES.md`. It records the
+catalog source URL, license row, file hash, document version and check date;
+citations use numbered sections and a null page. For the 50 user-provided
+documents, catalog URLs are metadata references only; their rule content is
+explicitly marked as not independently verified. Gemini embeddings default to
+`gemini-embedding-001` with 768 dimensions.
+Email/password accounts and the game shelf are connected to the backend;
+consents, chat history, feedback and evaluation persistence are not.
 
 ## Tables and responsibilities
 
 | Table | Grain and purpose | Main relations |
 |---|---|---|
-| `users` | One account; stores normalized-by-application email, password hash or external identity, and account timestamps. Never store a raw password. | Parent of user-owned data |
-| `games` | One catalog entry, keyed by its existing slug such as `ti-len`; metadata and publication state. | Referenced by mechanics, rules, shelves, plays, chats, feedback and evaluation |
+| `users` | One account; stores normalized-by-application email, scrypt password hash or external identity, role, and account timestamps. Never store a raw password. | Parent of user-owned data and sessions |
+| `auth_sessions` | One revocable login session; stores only a SHA-256 token hash and expiry. | Belongs to one user; cascade-deleted with that account |
+| `games` | One catalog entry, keyed by its existing slug such as `ti-len`; metadata and publication state. Maximum players and play times may be null when unknown. | Referenced by mechanics, rules, shelves, plays, chats, feedback and evaluation |
 | `mechanics` | Controlled vocabulary of game mechanics. | Many-to-many with games |
 | `game_mechanics` | One mechanic assignment per game, including display ordering and primary marker. | Join table for `games` and `mechanics` |
 | `rule_documents` | One version of a logical, permitted rules file; stores source/license provenance, hash, ingestion state and whether it is active. | Belongs to a game; parent of chunks |
@@ -132,8 +145,8 @@ not silently disappear.
 
 ## PostgreSQL and vector search notes
 
-- The core schema contains 14 tables: the 13 entities from `docs/SPEC.md` plus
-  `rule_documents`. Install `pgvector` on the PostgreSQL 13 server before
+- The schema contains the 13 entities from `docs/SPEC.md`, `rule_documents`,
+  and the `auth_sessions` infrastructure table. Install `pgvector` on the PostgreSQL 13 server before
   applying `init.sql`. The initializer creates the extension, but the database
   role may need an administrator to install it first.
 - `embedding` uses pgvector's unconstrained `vector` type. The current backend
@@ -153,19 +166,25 @@ not silently disappear.
 
 ## Migration and operational guidance
 
-For a fresh database, apply `init.sql` once with `ON_ERROR_STOP`, then load
-`seeds/seed.sql`. The seed is idempotent and updates catalog fields for existing
-game IDs without changing their publication status. It does not create user
+For a fresh Compose volume, the PostgreSQL entrypoint applies `init.sql` and
+then `seeds/seed.sql` once. The seed is idempotent and updates catalog fields
+for existing game IDs without changing their publication status. It does not create user
 data, mechanic assignments, rule documents/chunks, or evaluation rows: those
 require authenticated workflows, reviewed source data, RAG ingestion, or the
 versioned evaluation dataset. Never re-run `init.sql` against an existing
-database. Back up existing databases before schema changes and create a
-reviewed, reversible migration for each future change; a migration runner is
-not yet included.
+database. For an existing database, apply
+`backend/src/db/migrations/003_auth_sessions.up.sql` if auth has not been added,
+and `backend/src/db/migrations/004_nullable_game_metadata.up.sql` before loading
+the current seed. The latter allows unknown catalog values to remain null
+instead of fabricating estimates. Apply
+`backend/src/db/migrations/005_unaccent_search.up.sql` to enable the catalog
+search function on existing databases. Back up existing databases before schema changes and
+create a reviewed, reversible migration for each future change; a general
+migration runner is not yet included.
 
 The initializer and seed were validated against PostgreSQL 13 with pgvector in
-an isolated database. A transactional RAG repository integration test also
-validates retrieval. There is not yet a full catalog importer,
-authentication/session middleware, or persistence for the other application
-entities. Do not claim those features are live merely because their tables
-exist.
+an isolated database. The authentication migration and account APIs have
+focused tests; a transactional RAG repository integration test validates
+retrieval. There is not yet a full catalog importer or persistence for all
+other application entities. Do not claim those features are live merely
+because their tables exist.

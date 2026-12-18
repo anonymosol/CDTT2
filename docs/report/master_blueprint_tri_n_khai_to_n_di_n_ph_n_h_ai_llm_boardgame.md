@@ -22,7 +22,7 @@ Khi blueprint và OpenAPI chưa khớp, **chưa triển khai endpoint theo shape
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
 | Catalog và recommendation | API catalog và filter/recommendation cơ bản có; prompt parsing dùng Gemini                       | Lọc và hậu kiểm bằng code                                                    |
 | Rules API                  | Markdown ingestion, FTS + vector + RRF, citations và abstention có test; corpus cần được ingest theo môi trường | Hiệu chỉnh retrieval/abstention qua eval, mở rộng PDF khi có quyền          |
-| Database                   | PostgreSQL pool/repository đang phục vụ luồng RAG; init và seed 14 bảng đã được kiểm tra trên PostgreSQL 13 | Hoàn thiện catalog importer, migration runner và các persistence domain khác |
+| Database                   | PostgreSQL pool/repository, tài khoản và session; init/seed + migration session đã được kiểm tra trên PostgreSQL 13 | Hoàn thiện catalog importer, migration runner và các persistence domain khác |
 | Frontend                   | Demo/MSW có các màn học và hỏi luật                                                                               | Tích hợp sau khi chốt backend contract                                         |
 | Evaluation                 | Có fixtures; chưa có báo cáo chất lượng RAG đủ căn cứ                                                        | Đo retrieval, groundedness, citations, abstention và regression                 |
 
@@ -112,7 +112,7 @@ Thư mục là mục tiêu có thể triển khai theo task; không tạo toàn 
 
 ### 3.1 Phạm vi bảng
 
-Mô hình ban đầu có 13 bảng nghiệp vụ. RAG cần thêm `rule_documents`, thành **14 bảng cốt lõi**:
+Mô hình ban đầu có 13 bảng nghiệp vụ. RAG cần thêm `rule_documents`, thành **14 bảng nghiệp vụ cốt lõi**; `auth_sessions` là bảng hạ tầng cho phiên đăng nhập:
 
 1. `users`
 2. `games`

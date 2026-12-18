@@ -29,8 +29,14 @@ paths:
                     format: date-time
   /api/games:
     get:
-      summary: List games with optional hard filters
+      summary: List published games with server-side filters and pagination
       parameters:
+        - in: query
+          name: q
+          description: Case-insensitive substring search across game name and description.
+          schema:
+            type: string
+            maxLength: 100
         - in: query
           name: players
           schema:
@@ -53,14 +59,35 @@ paths:
             type: number
             minimum: 1
             maximum: 5
+        - in: query
+          name: page
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000000
+            default: 1
+        - in: query
+          name: pageSize
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 6
       responses:
         '200':
-          description: Catalog matches.
+          description: Filtered page of published games and total matching count.
+          headers:
+            X-Total-Count:
+              schema:
+                type: integer
+            X-Page-Size:
+              schema:
+                type: integer
           content:
             application/json:
               schema:
                 type: object
-                required: [items, total]
+                required: [items, total, page, pageSize]
                 properties:
                   items:
                     type: array
@@ -68,11 +95,40 @@ paths:
                       $ref: '#/components/schemas/Game'
                   total:
                     type: integer
+                    minimum: 0
+                  page:
+                    type: integer
+                    minimum: 1
+                  pageSize:
+                    type: integer
+                    minimum: 1
         '400':
           $ref: '#/components/responses/BadRequest'
+  /api/games/{id}:
+    get:
+      summary: Get a published game by ID
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Published game details.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Game'
+        '404':
+          description: Game not found or not published.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/recommend:
     post:
-      summary: Recommend catalog games from structured or natural-language preferences
+      summary: Recommend published PostgreSQL games from structured or natural-language preferences
       requestBody:
         required: true
         content:
@@ -83,7 +139,10 @@ paths:
                 prompt:
                   type: string
                   maxLength: 1000
-                  description: Sent to the configured AI provider only when privacyConsent is true.
+                  description: >-
+                    Sent to the configured AI provider only when privacyConsent
+                    is true, then converted to validated filters for the
+                    published PostgreSQL catalog.
                 privacyConsent:
                   type: boolean
                   const: true
@@ -100,7 +159,7 @@ paths:
                 - required: [preferences]
       responses:
         '200':
-          description: Matching games. Candidates are always filtered by backend code.
+          description: Matching published PostgreSQL games. The backend builds parameterized queries from validated filters.
           content:
             application/json:
               schema:
@@ -312,7 +371,289 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/auth/register:
+    post:
+      summary: Register an account and start a session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 60
+                email:
+                  type: string
+                  format: email
+                  maxLength: 254
+                password:
+                  type: string
+                  minLength: 8
+                  maxLength: 128
+                  writeOnly: true
+      responses:
+        '201':
+          description: Account created; session is set in an HttpOnly cookie.
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          description: Email is already registered.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Too many registration attempts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/auth/login:
+    post:
+      summary: Log in with email and password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              additionalProperties: false
+              properties:
+                email:
+                  type: string
+                  format: email
+                  maxLength: 254
+                password:
+                  type: string
+                  minLength: 1
+                  maxLength: 128
+                  writeOnly: true
+      responses:
+        '200':
+          description: Session is set in an HttpOnly cookie.
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          description: Email or password is incorrect.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Too many login attempts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/auth/logout:
+    post:
+      summary: Revoke the current session
+      description: Requires the configured frontend Origin and revokes the cookie-backed session.
+      responses:
+        '204':
+          description: Session revoked and cookie cleared.
+  /api/me:
+    get:
+      summary: Get the current account
+      security:
+        - session: []
+      responses:
+        '200':
+          description: Current account and role.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          description: Authentication is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/me/games:
+    get:
+      summary: List the current user's game shelf
+      security:
+        - session: []
+      parameters:
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [played, owned, wishlist, disliked]
+      responses:
+        '200':
+          description: Shelf records owned by the current account.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/UserGame'
+        '401':
+          description: Authentication is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/me/games/{gameId}:
+    put:
+      summary: Save a game to the current user's shelf
+      security:
+        - session: []
+      parameters:
+        - in: path
+          name: gameId
+          required: true
+          schema:
+            type: string
+            pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserGame'
+      responses:
+        '200':
+          description: Saved shelf record.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserGame'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          description: Authentication is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: The game does not exist or is not published.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      summary: Remove a game from the current user's shelf
+      security:
+        - session: []
+      parameters:
+        - in: path
+          name: gameId
+          required: true
+          schema:
+            type: string
+            pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+      responses:
+        '204':
+          description: Shelf entry removed if present.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          description: Authentication is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/me/merge-guest:
+    post:
+      summary: Merge guest shelf records into the current account
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [games]
+              additionalProperties: false
+              properties:
+                games:
+                  type: array
+                  maxItems: 200
+                  items:
+                    $ref: '#/components/schemas/UserGame'
+      responses:
+        '200':
+          description: The merged account shelf.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/UserGame'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          description: Authentication is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/admin/access:
+    get:
+      summary: Verify administrator access and list permissions
+      security:
+        - session: []
+      responses:
+        '200':
+          description: The effective administrator role and capabilities.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [user, permissions]
+                properties:
+                  user:
+                    $ref: '#/components/schemas/User'
+                  permissions:
+                    type: array
+                    items:
+                      type: string
+                      enum: [manage_catalog, manage_rules, review_feedback, view_stats]
+        '401':
+          description: Authentication is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Administrator role is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
 components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: session
   schemas:
     Game:
       type: object
@@ -325,12 +666,12 @@ components:
         minPlayers:
           type: integer
         maxPlayers:
-          type: integer
+          type: [integer, 'null']
         minPlayTime:
-          type: integer
+          type: [integer, 'null']
           description: Minimum play time in minutes.
         maxPlayTime:
-          type: integer
+          type: [integer, 'null']
           description: Maximum play time in minutes.
         weight:
           type: number
@@ -365,6 +706,44 @@ components:
           type: number
           minimum: 1
           maximum: 5
+    User:
+      type: object
+      required: [id, name, email, role]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        role:
+          type: string
+          enum: [user, admin]
+    UserGame:
+      type: object
+      required: [gameId, played, owned, wishlist, disliked, rating, notes]
+      additionalProperties: false
+      properties:
+        gameId:
+          type: string
+          pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+        played:
+          type: boolean
+        owned:
+          type: boolean
+        wishlist:
+          type: boolean
+        disliked:
+          type: boolean
+        rating:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 5
+        notes:
+          type: string
+          maxLength: 1000
     Citation:
       type: object
       required: [chunkId, gameId, source, sourceUrl, section, sectionTitle, page, snippet, documentVersion]

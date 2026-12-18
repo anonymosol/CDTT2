@@ -10,8 +10,11 @@ services:
       - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./backend/src/db/init.sql:/init.sql:ro
-      - ./backend/src/db/seeds/seed.sql:/seed.sql:ro
+      - ./backend/src/db/init.sql:/docker-entrypoint-initdb.d/001_init.sql:ro
+      - ./backend/src/db/seeds/seed.sql:/docker-entrypoint-initdb.d/002_seed.sql:ro
+      - ./backend/src/db/migrations/003_auth_sessions.up.sql:/auth-migration.sql:ro
+      - ./backend/src/db/migrations/004_nullable_game_metadata.up.sql:/game-metadata-migration.sql:ro
+      - ./backend/src/db/migrations/005_unaccent_search.up.sql:/search-migration.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
       interval: 5s
@@ -29,7 +32,9 @@ services:
     environment:
       NODE_ENV: production
       PORT: 3000
-      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:8080}
+      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:8080,http://127.0.0.1:8080}
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
       LLM_PROVIDER: ${LLM_PROVIDER:-gemini}
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_MODEL_FAST: ${LLM_MODEL_FAST:-gemini-2.5-flash}

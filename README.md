@@ -5,7 +5,8 @@ learning project. It contains a React web application, an Express API, game
 metadata and team-written rules documents, and evaluation fixtures.
 
 > **Project status:** The frontend is a usable demo that runs with Mock Service
-> Worker (MSW). The backend implements a smaller set of live API endpoints.
+> Worker (MSW). The backend implements a smaller set of live API endpoints,
+> including email/password accounts and private game shelves.
 > The frontend's demo account, shelf, recommendations, learning, rules and admin
 > flows are not all backed by production services. See [Integration status](#integration-status)
 > before switching the frontend to live mode.
@@ -38,7 +39,7 @@ metadata and team-written rules documents, and evaluation fixtures.
 │   └── scripts/              # Artwork and visual-check scripts
 ├── data/
 │   ├── games.csv             # 14 boardgame metadata records
-│   ├── rules/                # 10 team-written rules documents
+│   ├── rules/                # 60 Markdown rule documents, including 50 user-provided drafts
 │   ├── LICENSES.md           # Sources, attribution, and content restrictions
 │   └── README.md             # Data formats and contribution rules
 ├── docs/                     # Product spec, API contract, design and reports
@@ -164,19 +165,30 @@ already be in use). From the repository root in PowerShell:
 ```powershell
 docker compose --env-file backend/.env up -d database
 docker compose --env-file backend/.env ps database
-docker compose --env-file backend/.env exec -T database sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /init.sql'
-docker compose --env-file backend/.env exec -T database sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /seed.sql'
+docker compose --env-file backend/.env exec -T database sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT count(*) AS games FROM games"'
 ```
 
-Run `/init.sql` only on a fresh database. It creates all 14 tables, the
-pgvector extension and restricted assistant-reader role/policies. `/seed.sql`
-can be re-run safely to upsert the initial game catalog from `data/games.csv`;
-rule documents are loaded separately with the RAG ingestion command. Do not
-re-run `/init.sql` against an existing database or volume. Back up existing
-databases before any schema change; this project does not currently have a
+On a new PostgreSQL volume, Compose automatically runs the schema initializer
+and then the game catalog seed. The seed can also be re-run safely to upsert
+catalog records; rule documents are loaded separately with the RAG ingestion
+command. If the volume already exists but its database is empty, the scripts
+are available as `/docker-entrypoint-initdb.d/001_init.sql` and
+`/docker-entrypoint-initdb.d/002_seed.sql`; apply them in that order. Run the
+initializer only on an empty database. `docker compose down -v` deletes the
+database volume and all data; plain `docker compose down` preserves it.
+
+The games schema permits unknown maximum player counts and play times as
+`NULL`; the seed does not invent these values. For an existing schema, apply
+`/game-metadata-migration.sql` before re-running the seed and
+`/search-migration.sql` to enable accent-insensitive search. Back up existing
+databases before schema changes; this project does not currently have a
 migration runner.
-`docker compose down` stops the stack but preserves the named database volume.
-Do not use `down -v` unless you intend to delete the local database.
+For an existing database, apply the additive account migration after starting
+Compose and before using login:
+
+```powershell
+docker compose --env-file backend/.env exec -T database sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /auth-migration.sql'
+```
 Compose passes the database connection settings to the backend container.
 The backend uses these settings for PostgreSQL-backed rule retrieval. Other
 application data and user conversations are not yet persisted.
@@ -241,7 +253,9 @@ demo flow until its integration is updated to this contract.
 | `NODE_ENV` | Backend | `development`, `test`, or `production` |
 | `PORT` | Backend | API port; defaults to `3000` |
 | `BACKEND_PORT` | Docker Compose | Host port for the backend API; defaults to `3000` |
-| `FRONTEND_ORIGIN` | Backend | Allowed browser origin |
+| `FRONTEND_ORIGIN` | Backend | Comma-separated allowed browser origins |
+| `ADMIN_EMAILS` | Backend | Comma-separated administrator email allowlist |
+| `COOKIE_SECURE` | Backend | Secure session cookies; defaults to true in production |
 | `LLM_PROVIDER` | Backend only | `gemini` (the only supported provider) |
 | `LLM_API_KEY` | Backend only | Gemini API key; never expose to frontend |
 | `LLM_MODEL_FAST` | Backend only | Text generation model for recommendations and rules answers |
@@ -271,7 +285,8 @@ The current backend routes are:
 | Route | Current behavior |
 |---|---|
 | `GET /api/health` | Health check |
-| `GET /api/games` | Loads and filters `data/games.csv` |
+| `GET /api/games` | Lists published PostgreSQL games with search, filters, and pagination |
+| `GET /api/games/{id}` | Returns a published game from PostgreSQL |
 | `POST /api/recommend` | Applies hard catalog filters; can parse a consented natural-language prompt with the configured provider |
 | `POST /api/rules/ask` | Uses PostgreSQL full-text + vector retrieval and returns source-backed citations or abstains |
 | `POST /api/assistant/query` | Converts a consented natural-language question into a constrained read-only query, then explains only the returned rows |
@@ -282,8 +297,14 @@ is not a substitute for the shared backend contract.
 
 ### Integration status
 
-- The backend currently returns catalog results as `{ items, total }`; the
-  frontend discovery client expects an array plus pagination headers.
+- The discovery page and `GET /api/games` now share a paginated
+  `{ items, total, page, pageSize }` response and apply catalog search/filter
+  parameters on the backend.
+- `GET /api/games` and `/api/recommend` use the published PostgreSQL catalog.
+  Natural-language recommendations ask Gemini for validated filters using the
+  catalog's current genre labels; the backend builds parameterized SQL and does
+  not execute SQL generated by the model. `data/games.csv` is a catalog import
+  source, not a runtime recommendation source.
 - The live recommendation page sends `prompt` with explicit
   `privacyConsent: true`, then adapts the backend response to its result cards.
   Played/disliked game IDs are filtered on the device and are not sent to the
