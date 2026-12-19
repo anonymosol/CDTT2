@@ -15,6 +15,10 @@ describe('Catalog and recommendation fixtures', () => {
       ),
     ).toBe(true);
   });
+  it('matches catalog genre codes with Vietnamese demo filters', () => {
+    const imported = { id: 'the-mind', name: 'The Mind', genres: ['card', 'co-op'] };
+    expect(filterGames([imported], new URLSearchParams({ genre: 'Hợp tác' }))).toEqual([imported]);
+  });
   it('does not treat missing metadata as matching a hard constraint', () => {
     expect(
       filterGames([{ id: 'missing', name: 'Missing' }], new URLSearchParams('players=4')),

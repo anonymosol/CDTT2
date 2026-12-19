@@ -105,16 +105,37 @@ export function Modal({
     </dialog>
   );
 }
+const publishedArataCovers = import.meta.glob<string>(
+  '/src/assets/arata/published/*.{webp,jpg}',
+  { eager: true, import: 'default', query: '?url' },
+);
+
+// Enumerate preview filenames without importing them into a build.
+const localArataCovers = new Set(
+  import.meta.env.DEV ? Object.keys(import.meta.glob('/src/assets/arata/*.{webp,jpg}')) : [],
+);
+
 export function GameCover({ game, className = '' }: { game: Game; className?: string }) {
+  const localPath = `/src/assets/arata/${game.id}`;
+  const localCover = import.meta.env.DEV
+    ? [`${localPath}.webp`, `${localPath}.jpg`].find((path) => localArataCovers.has(path))
+    : undefined;
+  const publishedPath = `/src/assets/arata/published/${game.id}`;
+  const publishedCover =
+    publishedArataCovers[`${publishedPath}.webp`] ??
+    publishedArataCovers[`${publishedPath}.jpg`];
+  const arataCover = publishedCover ?? localCover;
+  const imageUrl = arataCover ?? game.imageUrl;
   const [failed, setFailed] = useState(false);
-  useEffect(() => setFailed(false), [game.imageUrl]);
+  useEffect(() => setFailed(false), [imageUrl]);
   return (
     <div className={`game-cover ${className}`} style={{ backgroundColor: game.color || '#d8dfd3' }}>
-      {game.imageUrl && !failed ? (
+      {imageUrl && !failed ? (
         <img
-          src={game.imageUrl}
+          src={imageUrl}
           alt={`Minh họa ${game.name}`}
           loading="lazy"
+          style={arataCover ? { objectFit: 'contain' } : undefined}
           onError={() => setFailed(true)}
         />
       ) : (
