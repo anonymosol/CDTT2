@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Boardgame Advisor API
-  version: 0.2.0
+  version: 0.3.1
   description: Catalog, hard-filtered recommendations, and evidence-safe rules Q&A.
 servers:
   - url: http://localhost:3000
@@ -29,8 +29,14 @@ paths:
                     format: date-time
   /api/games:
     get:
-      summary: List games with optional hard filters
+      summary: List published games with server-side filters and pagination
       parameters:
+        - in: query
+          name: q
+          description: Case-insensitive substring search across game name and description.
+          schema:
+            type: string
+            maxLength: 100
         - in: query
           name: players
           schema:
@@ -53,14 +59,35 @@ paths:
             type: number
             minimum: 1
             maximum: 5
+        - in: query
+          name: page
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000000
+            default: 1
+        - in: query
+          name: pageSize
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 6
       responses:
         '200':
-          description: Catalog matches.
+          description: Filtered page of published games and total matching count.
+          headers:
+            X-Total-Count:
+              schema:
+                type: integer
+            X-Page-Size:
+              schema:
+                type: integer
           content:
             application/json:
               schema:
                 type: object
-                required: [items, total]
+                required: [items, total, page, pageSize]
                 properties:
                   items:
                     type: array
@@ -68,11 +95,40 @@ paths:
                       $ref: '#/components/schemas/Game'
                   total:
                     type: integer
+                    minimum: 0
+                  page:
+                    type: integer
+                    minimum: 1
+                  pageSize:
+                    type: integer
+                    minimum: 1
         '400':
           $ref: '#/components/responses/BadRequest'
+  /api/games/{id}:
+    get:
+      summary: Get a published game by ID
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Published game details.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Game'
+        '404':
+          description: Game not found or not published.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/recommend:
     post:
-      summary: Recommend catalog games from structured or natural-language preferences
+      summary: Recommend published PostgreSQL games from structured or natural-language preferences
       requestBody:
         required: true
         content:
@@ -83,7 +139,10 @@ paths:
                 prompt:
                   type: string
                   maxLength: 1000
-                  description: Sent to OpenAI only when privacyConsent is true.
+                  description: >-
+                    Sent to the configured AI provider only when privacyConsent
+                    is true, then converted to validated filters for the
+                    published PostgreSQL catalog.
                 privacyConsent:
                   type: boolean
                   const: true
@@ -100,7 +159,7 @@ paths:
                 - required: [preferences]
       responses:
         '200':
-          description: Matching games. Candidates are always filtered by backend code.
+          description: Matching published PostgreSQL games. The backend builds parameterized queries from validated filters.
           content:
             application/json:
               schema:
@@ -123,7 +182,7 @@ paths:
         '400':
           $ref: '#/components/responses/BadRequest'
         '503':
-          description: OpenAI is not configured for natural-language requests.
+          description: The configured AI provider is not ready for natural-language requests.
           content:
             application/json:
               schema:
@@ -142,40 +201,459 @@ paths:
                 $ref: '#/components/schemas/Error'
   /api/rules/ask:
     post:
-      summary: Ask a rules question; abstains when no licensed source documents are installed
+      summary: Ask a rules question using active, permitted rule documents
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [gameId, question]
+              required: [gameId, question, privacyConsent]
+              additionalProperties: false
               properties:
                 gameId:
                   type: string
+                  pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
                 question:
                   type: string
+                  minLength: 1
                   maxLength: 1000
+                privacyConsent:
+                  type: boolean
+                  const: true
+                  description: Required before the question is sent to the configured AI provider.
       responses:
         '200':
-          description: Grounded answer or an explicit abstention.
+          description: Grounded answer with verified citations, or explicit abstention.
           content:
             application/json:
               schema:
                 type: object
-                required: [found, answer, citations]
+                required: [found, answer, citations, reasonCode]
                 properties:
                   found:
                     type: boolean
                   answer:
                     type: string
+                    maxLength: 2000
                   citations:
                     type: array
                     items:
                       $ref: '#/components/schemas/Citation'
+                  reasonCode:
+                    oneOf:
+                      - type: string
+                        enum: [no_active_rules, evidence_insufficient]
+                      - type: 'null'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '404':
+          description: The game does not exist or is not published.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: Retrieval or the answer provider failed or returned invalid data.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: The configured AI provider is not ready or its quota is unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: The client exceeded the rules question rate limit.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/assistant/query:
+    post:
+      summary: Query allowed catalog and active rules data using a natural-language request
+      description: >
+        The configured AI provider produces a validated query plan; backend code builds parameterized SQL.
+        Queries run in a read-only transaction as a restricted database role.
+        Personal, authentication, feedback, consent, and evaluation tables are unavailable.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [question, privacyConsent]
+              additionalProperties: false
+              properties:
+                question:
+                  type: string
+                  minLength: 1
+                  maxLength: 1000
+                privacyConsent:
+                  type: boolean
+                  const: true
+                  description: Required before sending the question to the configured AI provider.
+      responses:
+        '200':
+          description: A constrained read-only query result or an explicit unsupported request.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    required: [supported, target, filters, limit, returnedCount, answer, items]
+                    properties:
+                      supported:
+                        type: boolean
+                        const: true
+                      target:
+                        type: string
+                        enum: [games, mechanics, game_mechanics, rule_documents, rule_chunks]
+                      filters:
+                        type: object
+                        properties:
+                          gameId:
+                            type: string
+                          gameName:
+                            type: string
+                          mechanicName:
+                            type: string
+                          searchText:
+                            type: string
+                          genre:
+                            type: string
+                          players:
+                            type: integer
+                          maxDuration:
+                            type: integer
+                      limit:
+                        type: integer
+                        minimum: 1
+                        maximum: 20
+                      returnedCount:
+                        type: integer
+                        minimum: 0
+                      answer:
+                        type: string
+                        maxLength: 2000
+                      items:
+                        type: array
+                        items:
+                          type: object
+                          additionalProperties: true
+                  - type: object
+                    required: [supported, reason]
+                    properties:
+                      supported:
+                        type: boolean
+                        const: false
+                      reason:
+                        type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '502':
+          description: The provider returned an invalid query plan or could not process the request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: The configured AI provider is not ready.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: The client exceeded the assistant query rate limit.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/auth/register:
+    post:
+      summary: Register an account and start a session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 60
+                email:
+                  type: string
+                  format: email
+                  maxLength: 254
+                password:
+                  type: string
+                  minLength: 8
+                  maxLength: 128
+                  writeOnly: true
+      responses:
+        '201':
+          description: Account created; session is set in an HttpOnly cookie.
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          description: Email is already registered.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Too many registration attempts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/auth/login:
+    post:
+      summary: Log in with email and password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              additionalProperties: false
+              properties:
+                email:
+                  type: string
+                  format: email
+                  maxLength: 254
+                password:
+                  type: string
+                  minLength: 1
+                  maxLength: 128
+                  writeOnly: true
+      responses:
+        '200':
+          description: Session is set in an HttpOnly cookie.
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          description: Email or password is incorrect.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Too many login attempts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/auth/logout:
+    post:
+      summary: Revoke the current session
+      description: Requires the configured frontend Origin and revokes the cookie-backed session.
+      responses:
+        '204':
+          description: Session revoked and cookie cleared.
+  /api/me:
+    get:
+      summary: Get the current account
+      security:
+        - session: []
+      responses:
+        '200':
+          description: Current account and role.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          description: Authentication is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/me/games:
+    get:
+      summary: List the current user's game shelf
+      security:
+        - session: []
+      parameters:
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [played, owned, wishlist, disliked]
+      responses:
+        '200':
+          description: Shelf records owned by the current account.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/UserGame'
+        '401':
+          description: Authentication is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/me/games/{gameId}:
+    put:
+      summary: Save a game to the current user's shelf
+      security:
+        - session: []
+      parameters:
+        - in: path
+          name: gameId
+          required: true
+          schema:
+            type: string
+            pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserGame'
+      responses:
+        '200':
+          description: Saved shelf record.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserGame'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          description: Authentication is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: The game does not exist or is not published.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      summary: Remove a game from the current user's shelf
+      security:
+        - session: []
+      parameters:
+        - in: path
+          name: gameId
+          required: true
+          schema:
+            type: string
+            pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+      responses:
+        '204':
+          description: Shelf entry removed if present.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          description: Authentication is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/me/merge-guest:
+    post:
+      summary: Merge guest shelf records into the current account
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [games]
+              additionalProperties: false
+              properties:
+                games:
+                  type: array
+                  maxItems: 200
+                  items:
+                    $ref: '#/components/schemas/UserGame'
+      responses:
+        '200':
+          description: The merged account shelf.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/UserGame'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          description: Authentication is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/admin/access:
+    get:
+      summary: Verify administrator access and list permissions
+      security:
+        - session: []
+      responses:
+        '200':
+          description: The effective administrator role and capabilities.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [user, permissions]
+                properties:
+                  user:
+                    $ref: '#/components/schemas/User'
+                  permissions:
+                    type: array
+                    items:
+                      type: string
+                      enum: [manage_catalog, manage_rules, review_feedback, view_stats]
+        '401':
+          description: Authentication is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Administrator role is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
 components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: session
   schemas:
     Game:
       type: object
@@ -188,12 +666,12 @@ components:
         minPlayers:
           type: integer
         maxPlayers:
-          type: integer
+          type: [integer, 'null']
         minPlayTime:
-          type: integer
+          type: [integer, 'null']
           description: Minimum play time in minutes.
         maxPlayTime:
-          type: integer
+          type: [integer, 'null']
           description: Maximum play time in minutes.
         weight:
           type: number
@@ -228,15 +706,72 @@ components:
           type: number
           minimum: 1
           maximum: 5
+    User:
+      type: object
+      required: [id, name, email, role]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        role:
+          type: string
+          enum: [user, admin]
+    UserGame:
+      type: object
+      required: [gameId, played, owned, wishlist, disliked, rating, notes]
+      additionalProperties: false
+      properties:
+        gameId:
+          type: string
+          pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+        played:
+          type: boolean
+        owned:
+          type: boolean
+        wishlist:
+          type: boolean
+        disliked:
+          type: boolean
+        rating:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 5
+        notes:
+          type: string
+          maxLength: 1000
     Citation:
       type: object
-      required: [source, section]
+      required: [chunkId, gameId, source, sourceUrl, section, sectionTitle, page, snippet, documentVersion]
       properties:
+        chunkId:
+          type: string
+          format: uuid
+        gameId:
+          type: string
         source:
           type: string
+        sourceUrl:
+          type: string
+          format: uri
         section:
           type: string
+        sectionTitle:
+          type: string
+          description: Markdown heading text for the cited numbered section.
         page:
+          oneOf:
+            - type: integer
+              minimum: 1
+            - type: 'null'
+        snippet:
+          type: string
+          maxLength: 320
+        documentVersion:
           type: integer
           minimum: 1
     Error:

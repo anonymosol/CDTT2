@@ -22,22 +22,34 @@ Từ vựng `genres` dùng chung (chỉ chọn trong danh sách này):
 `abstract`, `card`, `dice`, `tiles`, `family`, `children`, `party`, `co-op`,
 `strategy`, `trivia`, `bluffing`, `deduction`, `dexterity`, `word`.
 
-**Quan trọng:** game thương mại chỉ được lưu metadata dạng dữ kiện (số người,
-thời lượng, độ khó, thể loại). Không chép luật game thương mại vào repo —
-xem `LICENSES.md`. Chỉ game dân gian / public domain / giấy phép mở mới được
-soạn bộ luật đầy đủ.
+**Quan trọng:** Không sao chép hoặc diễn đạt quá sát luật từ rulebook thương
+mại. Tài liệu hướng dẫn do nhóm tự viết chỉ được thêm khi quyền phân phối của
+chính tài liệu đã được xác nhận và ghi trong `LICENSES.md`; xác nhận quyền
+không đồng nghĩa nội dung luật đã được kiểm chứng. Nếu bản luật chưa được đối
+chiếu, phải ghi rõ đó là tài liệu do nhóm cung cấp và không được trình bày như
+luật chính thức đã xác minh.
 
 ## rules/ — bộ luật cho hỏi đáp RAG
 
-- Mỗi game một file Markdown tên `<id>.md` khớp với `id` trong `games.csv`
-  (vd: `rules/ti-len.md`).
-- Chỉ soạn cho 8–10 game trong danh sách được phép dùng ở `LICENSES.md`.
-- Cấu trúc đề xuất: tiêu đề game, sau đó các mục đánh số
-  (`## 1. Mục tiêu`, `## 2. Thành phần`, `## 3. Chuẩn bị`, `## 4. Luật chơi`,
-  `## 5. Kết thúc và tính thắng`, `## 6. Thuật ngữ`) — pipeline RAG chia đoạn
-  theo mục và trích dẫn theo mục.
-- ⚠️ Việc trích dẫn cho game dân gian không có số trang gốc: đề xuất dùng
-  **số mục** làm anchor trích dẫn (citations trả về `section`, `page` để
-  null). Cần thành viên 2 (Backend AI) và cả nhóm chốt trước khi soạn hàng
-  loạt, vì bộ câu hỏi đánh giá (`eval/questions.json`) cũng phải theo đúng
-  anchor đó.
+- Mỗi game một file Markdown tên `<id>.md` khớp với ID trong catalog game đang
+  dùng (vd: `rules/ti-len.md`); ghi nguồn và căn cứ quyền tương ứng trong
+  `LICENSES.md`.
+- Không có quyền mặc định cho mọi game: chỉ thêm tài liệu khi có căn cứ quyền
+  phân phối cụ thể. Ghi rõ tình trạng kiểm chứng trong `LICENSES.md`.
+- 50 file tách từ master do người dùng cung cấp khớp ID với catalog PostgreSQL
+  tại thời điểm kiểm tra 2026-12-19. Theo yêu cầu của người dùng, chúng được
+  ingest dù chưa đối chiếu nguồn luật độc lập. URL trong catalog là URL metadata
+  game, không phải bằng chứng kiểm chứng nội dung luật.
+- Công cụ ingest lấy game đã publish từ PostgreSQL và kiểm tra URL catalog
+  trong `LICENSES.md`; `games.csv` vẫn là dữ liệu seed/import, không phải
+  catalog runtime cho ingest.
+- Dùng heading đánh số ở cấp `##` và `###` (vd. `## 4. Luật chơi`,
+  `### 4.1 Lượt chơi`). Heading cấp sâu hơn hoặc không có số mục bị từ chối
+  khi ingest để không tạo citation mơ hồ. Nội dung trước mục đầu tiên không
+  được xem là bằng chứng.
+- Có thể thêm mục `## 8. Hỏi đáp nhanh` với các câu hỏi `### 8.1 ...`,
+  `### 8.2 ...`; mỗi câu trả lời phải chỉ tóm tắt luật đã có trong cùng tài
+  liệu, không thêm dữ kiện chưa kiểm chứng.
+- Citation cho Markdown dùng **số mục** làm anchor (`section`), kèm tiêu đề
+  heading (`sectionTitle`); `page` là `null` vì tài liệu không có số trang gốc.
+  Giữ anchor tương ứng trong `eval/questions.json`.

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { errorMessage } from '../api/client';
-import { emptyRecord, shelfLabels, type Game, type ShelfFlag } from '../api/models';
+import { emptyRecord, isActiveRecord, shelfLabels, type Game, type ShelfFlag } from '../api/models';
 import { useApp } from '../store/AppProvider';
 import { Modal, Rating } from './ui';
 
@@ -17,6 +17,18 @@ export function ShelfEditor({ game, close }: { game: Game; close: () => void }) 
     setError('');
     try {
       await update(game.id, draft);
+      close();
+    } catch (error) {
+      setError(errorMessage(error));
+    } finally {
+      setSaving(false);
+    }
+  }
+  async function remove() {
+    setSaving(true);
+    setError('');
+    try {
+      await update(game.id, emptyRecord(game.id));
       close();
     } catch (error) {
       setError(errorMessage(error));
@@ -65,6 +77,11 @@ export function ShelfEditor({ game, close }: { game: Game; close: () => void }) 
           </p>
         )}
         <div className="modal-actions">
+          {isActiveRecord(records.find((record) => record.gameId === game.id) ?? emptyRecord(game.id)) && (
+            <button className="text-button" type="button" disabled={saving} onClick={() => void remove()}>
+              Gỡ khỏi kệ
+            </button>
+          )}
           <button className="button secondary" type="button" disabled={saving} onClick={close}>
             Hủy
           </button>

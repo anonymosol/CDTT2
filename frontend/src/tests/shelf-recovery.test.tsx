@@ -9,7 +9,7 @@ import { Library } from '../pages/Library';
 import { guestStore } from '../storage/guest';
 import { AppProvider, useApp } from '../store/AppProvider';
 
-const user = { id: 'shelf-user', name: 'Bạn thử kệ', email: 'shelf@example.com' };
+const user = { id: 'shelf-user', name: 'Bạn thử kệ', email: 'shelf@example.com', role: 'user' as const };
 const existing = {
   ...emptyRecord('dao-may'),
   played: true,
@@ -32,6 +32,9 @@ function ShelfActions({ onError }: { onError: (error: unknown) => void }) {
       </button>
       <button onClick={() => void update('dao-may', { wishlist: true }).catch(onError)}>
         Lưu thử
+      </button>
+      <button onClick={() => void update('dao-may', emptyRecord('dao-may')).catch(onError)}>
+        Gỡ thử khỏi kệ
       </button>
       {notice && <p>{notice}</p>}
       <Library />
@@ -116,4 +119,17 @@ it('loads and saves the IndexedDB guest shelf when the session service fails', a
   await userEvent.click(screen.getByRole('button', { name: 'Muốn thử Đảo Mây' }));
   await waitFor(async () => expect(await guestStore.all()).toEqual([{ ...guest, wishlist: true }]));
   expect(accountWrite).not.toHaveBeenCalled();
+});
+
+it('removes a guest game from IndexedDB when its last shelf status is cleared', async () => {
+  await guestStore.save({ ...emptyRecord('dao-may'), wishlist: true });
+  server.use(
+    http.get('*/api/me', () => new HttpResponse(null, { status: 401 })),
+  );
+
+  renderShelf();
+  await userEvent.click(await screen.findByRole('button', { name: 'Gỡ thử khỏi kệ' }));
+
+  await waitFor(async () => expect(await guestStore.all()).toEqual([]));
+  expect(await screen.findByText('Kệ game đang chờ chiếc hộp đầu tiên')).toBeVisible();
 });

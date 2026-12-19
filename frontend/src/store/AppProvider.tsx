@@ -119,13 +119,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
       gameId,
     };
     try {
-      let saved = next;
-      if (user) saved = await api.save(next);
-      else await guestStore.save(next);
+      let saved: UserGame | undefined;
+      if (isActiveRecord(next)) {
+        if (user) saved = await api.save(next);
+        else {
+          await guestStore.save(next);
+          saved = next;
+        }
+      } else if (user) {
+        await api.removeFromShelf(gameId);
+      } else {
+        await guestStore.remove(gameId);
+      }
       if (generation === epoch.current) {
         const records = currentShelf.current.records.filter((record) => record.gameId !== gameId);
-        publishShelf({ status: 'ready', records: [...records, saved] });
-        notify('Đã cập nhật kệ game của bạn.');
+        publishShelf({ status: 'ready', records: saved ? [...records, saved] : records });
+        notify(saved ? 'Đã cập nhật kệ game của bạn.' : 'Đã gỡ game khỏi kệ.');
       }
     } catch (error) {
       if (error instanceof ApiError && error.status === 401 && generation === epoch.current) {

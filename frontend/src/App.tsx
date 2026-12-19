@@ -9,10 +9,12 @@ import { Auth } from './pages/Auth';
 import { Onboarding } from './pages/Onboarding';
 import LearnPage from './pages/LearnPage';
 import RulesAskPage from './pages/RulesAskPage';
+import RulesFinderPage from './pages/RulesFinderPage';
 import AdminPage from './pages/AdminPage';
 import TeachPage from './pages/TeachPage';
 import ScoreToolPage from './pages/ScoreToolPage';
 import { EmptyState, ExploreLink } from './components/ui';
+import { RequireAdmin } from './components/RequireAdmin';
 
 export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -43,12 +45,20 @@ export default function App() {
         <Route path="games/:gameId" element={<Detail />} />
         <Route path="games/:gameId/learn" element={<LearnPage />} />
         <Route path="games/:gameId/rules" element={<RulesAskPage />} />
+        <Route path="rules" element={<RulesFinderPage />} />
         <Route path="games/:gameId/teach" element={<TeachPage />} />
         <Route path="recommend" element={<Recommend />} />
         <Route path="library" element={<Library />} />
         <Route path="onboarding" element={<Onboarding />} />
         <Route path="tools/score" element={<ScoreToolPage />} />
-        <Route path="admin" element={<AdminPage />} />
+        <Route
+          path="admin"
+          element={
+            <RequireAdmin>
+              <AdminPage />
+            </RequireAdmin>
+          }
+        />
         <Route path="login" element={<Auth key="login" mode="login" />} />
         <Route path="register" element={<Auth key="register" mode="register" />} />
         <Route

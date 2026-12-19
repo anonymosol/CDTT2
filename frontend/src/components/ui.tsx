@@ -152,7 +152,10 @@ export function GameMeta({ game }: { game: Game }) {
     <div className="game-meta">
       <span>
         <Users size={14} />
-        {game.minPlayers !== undefined && game.maxPlayers !== undefined
+        {game.minPlayers !== undefined &&
+        game.minPlayers !== null &&
+        game.maxPlayers !== undefined &&
+        game.maxPlayers !== null
           ? `${game.minPlayers}–${game.maxPlayers} người`
           : 'Chưa rõ số người'}
       </span>
@@ -160,7 +163,10 @@ export function GameMeta({ game }: { game: Game }) {
         <Clock3 size={14} />
         {game.duration
           ? `${game.duration} phút`
-          : game.minPlayTime !== undefined && game.maxPlayTime !== undefined
+          : game.minPlayTime !== undefined &&
+              game.minPlayTime !== null &&
+              game.maxPlayTime !== undefined &&
+              game.maxPlayTime !== null
             ? `${game.minPlayTime}–${game.maxPlayTime} phút`
             : 'Chưa rõ thời lượng'}
       </span>

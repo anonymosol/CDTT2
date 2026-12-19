@@ -17,12 +17,13 @@ export interface paths {
                 query?: {
                     players?: number;
                     /** @description Maximum minutes */
-                    time?: number;
+                    maxDuration?: number;
                     /** @description Maximum difficulty */
-                    weight?: number;
+                    maxWeight?: number;
                     genre?: string;
                     q?: string;
                     page?: number;
+                    pageSize?: number;
                 };
                 header?: never;
                 path?: never;
@@ -30,7 +31,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Array response retained. Default page size 6; no matches returns []. */
+                /** @description A filtered page. Defaults to 6 results; no matches returns an empty items array. */
                 200: {
                     headers: {
                         "X-Total-Count"?: number;
@@ -38,7 +39,12 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Game"][];
+                        "application/json": {
+                            items: components["schemas"]["Game"][];
+                            total: number;
+                            page: number;
+                            pageSize: number;
+                        };
                     };
                 };
                 400: components["responses"]["Error"];
@@ -245,46 +251,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/auth/google": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** @description Backend OAuth integration; demo reports unavailable. */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Same-origin OAuth URL */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** Format: uri */
-                            url: string;
-                        };
-                    };
-                };
-                503: components["responses"]["Error"];
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/me": {
         parameters: {
             query?: never;
@@ -311,6 +277,46 @@ export interface paths {
                     };
                 };
                 401: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Effective admin permissions. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            user: components["schemas"]["User"];
+                            permissions: string[];
+                        };
+                    };
+                };
+                401: components["responses"]["Error"];
+                403: components["responses"]["Error"];
             };
         };
         put?: never;
@@ -399,7 +405,28 @@ export interface paths {
             };
         };
         post?: never;
-        delete?: never;
+        /** Remove the current user's shelf entry */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    gameId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Shelf entry removed if present */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                401: components["responses"]["Error"];
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -468,6 +495,8 @@ export interface components {
             name: string;
             /** Format: email */
             email: string;
+            /** @enum {string} */
+            role: "user" | "admin";
         };
         UserGame: {
             gameId: string;
@@ -495,11 +524,11 @@ export interface components {
             id: string;
             name: string;
             minPlayers: number;
-            maxPlayers: number;
+            maxPlayers: number | null;
             /** @description Minimum play time in minutes. */
-            minPlayTime: number;
+            minPlayTime: number | null;
             /** @description Maximum play time in minutes. */
-            maxPlayTime: number;
+            maxPlayTime: number | null;
             weight: number;
             genres: string[];
             description: string;

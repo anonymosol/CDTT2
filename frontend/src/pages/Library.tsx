@@ -48,8 +48,8 @@ export function Library() {
       </PageIntro>
       {!user && (
         <InlineNotice>
-          Kệ khách được lưu trên trình duyệt này. <Link to="/login">Đăng nhập</Link> để gộp vào tài
-          khoản khi dịch vụ tài khoản sẵn sàng.
+          Kệ khách được lưu trên trình duyệt này. <Link to="/login">Đăng nhập</Link> để đồng bộ kệ
+          trên các thiết bị và gộp kệ khách vào tài khoản.
         </InlineNotice>
       )}
       <div className="shelf-stats">

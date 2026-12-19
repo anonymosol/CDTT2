@@ -42,3 +42,8 @@ The runner reports Hit@5 and violations of hard constraints/forbidden IDs to
 `eval/results/latest.json`. The checked-in dataset is empty, so the runner
 intentionally refuses to report a score until sourced catalog records and
 reviewed expected IDs are supplied.
+
+This runner is an offline baseline over `data/games.csv`; it does not exercise
+Gemini prompt parsing or the live PostgreSQL recommendation endpoint. Backend
+API tests separately verify that live recommendation filters are sent to the
+PostgreSQL catalog repository.

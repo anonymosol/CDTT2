@@ -13,11 +13,12 @@ const examples = [
 export function Recommend() {
   const [query, setQuery] = useState('');
   const [submitted, setSubmitted] = useState('');
-  const [consent, setConsent] = useState(false);
+  // const [consent, setConsent] = useState(false);
   const [excludePlayed, setExcludePlayed] = useState(true);
   const [result, setResult] = useState<Recommendations>();
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [privacyConsent, setPrivacyConsent] = useState(false);
   const { records } = useApp();
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
@@ -28,8 +29,8 @@ export function Recommend() {
       setError('Hãy mô tả nhu cầu từ 3 đến 1.000 ký tự.');
       return;
     }
-    if (!isDemo && !consent) {
-      setError('Hãy đồng ý gửi nội dung yêu cầu đến dịch vụ AI.');
+    if (!isDemo && !privacyConsent) {
+      setError('Đồng ý gửi mô tả buổi chơi đến nhà cung cấp AI trước khi tiếp tục.');
       return;
     }
     request.current?.abort();
@@ -46,7 +47,7 @@ export function Recommend() {
           .filter((record) => record.disliked || (excludePlayed && record.played))
           .map((record) => record.gameId),
         controller.signal,
-        consent,
+        privacyConsent,
       );
       if (!controller.signal.aborted) setResult(response);
     } catch (error) {
@@ -91,7 +92,7 @@ export function Recommend() {
             <button
               className="button primary"
               type="submit"
-              disabled={loading || query.trim().length < 3 || (!isDemo && !consent)}
+              disabled={loading || query.trim().length < 3 || (!isDemo && !privacyConsent)}
             >
               {loading ? 'Đang tìm game…' : 'Tìm game phù hợp'}
               <Send size={16} />
@@ -109,10 +110,13 @@ export function Recommend() {
             <label className="checkbox-label">
               <input
                 type="checkbox"
-                checked={consent}
-                onChange={(event) => setConsent(event.target.checked)}
+                checked={privacyConsent}
+                onChange={(event) => {
+                  setPrivacyConsent(event.target.checked);
+                  setError('');
+                }}
               />
-              Tôi đồng ý gửi nội dung yêu cầu đến dịch vụ AI để nhận gợi ý
+              Tôi đồng ý gửi mô tả buổi chơi đến nhà cung cấp AI để phân tích.
             </label>
           )}
         </form>
@@ -153,7 +157,7 @@ export function Recommend() {
               {result.interpretation && <p className="muted">{result.interpretation}</p>}
             </div>
             <span className="result-mode">
-              {result.mode === 'demo' ? 'Gợi ý mẫu' : 'Gợi ý từ dịch vụ'}
+              {result.mode === 'demo' ? 'Gợi ý mẫu' : 'Danh mục PostgreSQL'}
             </span>
           </div>
           <p className="submitted-query">“{submitted}”</p>

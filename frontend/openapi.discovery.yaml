@@ -14,13 +14,13 @@ paths:
       parameters:
         - { name: players, in: query, schema: { type: integer, minimum: 1, maximum: 20 } }
         - {
-            name: time,
+            name: maxDuration,
             in: query,
             description: Maximum minutes,
             schema: { type: integer, minimum: 1 },
           }
         - {
-            name: weight,
+            name: maxWeight,
             in: query,
             description: Maximum difficulty,
             schema: { type: number, minimum: 1, maximum: 5 },
@@ -28,15 +28,27 @@ paths:
         - { name: genre, in: query, schema: { type: string } }
         - { name: q, in: query, schema: { type: string, maxLength: 100 } }
         - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - {
+            name: pageSize,
+            in: query,
+            schema: { type: integer, minimum: 1, maximum: 100, default: 6 },
+          }
       responses:
         '200':
-          description: Array response retained. Default page size 6; no matches returns [].
+          description: A filtered page. Defaults to 6 results; no matches returns an empty items array.
           headers:
             X-Total-Count: { schema: { type: integer } }
             X-Page-Size: { schema: { type: integer } }
           content:
             application/json:
-              schema: { type: array, items: { $ref: '#/components/schemas/Game' } }
+              schema:
+                type: object
+                required: [items, total, page, pageSize]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Game' } }
+                  total: { type: integer, minimum: 0 }
+                  page: { type: integer, minimum: 1 }
+                  pageSize: { type: integer, minimum: 1 }
         '400': { $ref: '#/components/responses/Error' }
         '500': { $ref: '#/components/responses/Error' }
   /api/games/{id}:
@@ -99,25 +111,6 @@ paths:
       responses:
         '204': { description: Session cleared }
         '401': { $ref: '#/components/responses/Error' }
-  /api/auth/google:
-    post:
-      description: Backend OAuth integration; demo reports unavailable.
-      responses:
-        '200':
-          description: Same-origin OAuth URL
-          content:
-            {
-              application/json:
-                {
-                  schema:
-                    {
-                      type: object,
-                      required: [url],
-                      properties: { url: { type: string, format: uri } },
-                    },
-                },
-            }
-        '503': { $ref: '#/components/responses/Error' }
   /api/me:
     get:
       security: [{ session: [] }]
@@ -128,6 +121,22 @@ paths:
             content: { application/json: { schema: { $ref: '#/components/schemas/User' } } },
           }
         '401': { $ref: '#/components/responses/Error' }
+  /api/admin/access:
+    get:
+      security: [{ session: [] }]
+      responses:
+        '200':
+          description: Effective admin permissions.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [user, permissions]
+                properties:
+                  user: { $ref: '#/components/schemas/User' }
+                  permissions: { type: array, items: { type: string } }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
   /api/me/games:
     get:
       security: [{ session: [] }]
@@ -164,6 +173,12 @@ paths:
             content: { application/json: { schema: { $ref: '#/components/schemas/UserGame' } } },
           }
         '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+    delete:
+      security: [{ session: [] }]
+      summary: Remove the current user's shelf entry
+      responses:
+        '204': { description: Shelf entry removed if present }
         '401': { $ref: '#/components/responses/Error' }
   /api/me/merge-guest:
     post:
@@ -240,11 +255,12 @@ components:
             color: { type: string }
     User:
       type: object
-      required: [id, name, email]
+      required: [id, name, email, role]
       properties:
         id: { type: string }
         name: { type: string }
         email: { type: string, format: email }
+        role: { type: string, enum: [user, admin] }
     UserGame:
       type: object
       required: [gameId, played, owned, wishlist, disliked, rating, notes]

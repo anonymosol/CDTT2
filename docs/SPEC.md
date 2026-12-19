@@ -33,6 +33,19 @@
   Document sources and licenses in `../data/LICENSES.md`.
 - Do not reproduce commercial rulebooks without permission.
 
+## Accounts and permissions
+
+- Guests may browse public catalog and rules content without an account.
+- Email/password accounts have `user` or `admin` roles. Registration always
+  creates a `user`; admin promotion requires database operator access and an
+  `ADMIN_EMAILS` allowlist entry.
+- Authenticated users may read and change only their own shelf. Admin-only
+  application routes must verify the server-side session and role on every
+  request; hiding a frontend link is not authorization.
+- Login sessions are revocable, stored in PostgreSQL, and represented in the
+  browser by an HttpOnly cookie. The initial implementation does not include
+  Google OAuth, email verification, or password recovery.
+
 ## Technical assumptions
 
 - React + Vite + Tailwind CSS (PWA), Node.js + TypeScript + Express, and

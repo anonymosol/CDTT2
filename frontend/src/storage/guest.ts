@@ -43,6 +43,9 @@ export const guestStore = {
   async save(record: UserGame) {
     await transaction('readwrite', (store) => store.put(userGameSchema.parse(record)));
   },
+  async remove(gameId: string) {
+    await transaction('readwrite', (store) => store.delete(gameId));
+  },
   async removeMerged(records: UserGame[]) {
     const sent = new Map(records.map((record) => [record.gameId, JSON.stringify(record)]));
     await transaction('readwrite', (store) => {

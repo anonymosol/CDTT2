@@ -53,14 +53,18 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List games with optional hard filters */
+        /** List published games with server-side filters and pagination */
         get: {
             parameters: {
                 query?: {
+                    /** @description Case-insensitive substring search across game name and description. */
+                    q?: string;
                     players?: number;
                     maxDuration?: number;
                     genre?: string;
                     maxWeight?: number;
+                    page?: number;
+                    pageSize?: number;
                 };
                 header?: never;
                 path?: never;
@@ -68,19 +72,70 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Catalog matches. */
+                /** @description Filtered page of published games and total matching count. */
                 200: {
                     headers: {
+                        "X-Total-Count"?: number;
+                        "X-Page-Size"?: number;
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": {
                             items: components["schemas"]["Game"][];
                             total: number;
+                            page: number;
+                            pageSize: number;
                         };
                     };
                 };
                 400: components["responses"]["BadRequest"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/games/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a published game by ID */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Published game details. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Game"];
+                    };
+                };
+                /** @description Game not found or not published. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
             };
         };
         put?: never;
@@ -100,7 +155,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Recommend catalog games from structured or natural-language preferences */
+        /** Recommend published PostgreSQL games from structured or natural-language preferences */
         post: {
             parameters: {
                 query?: never;
@@ -111,7 +166,7 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": {
-                        /** @description Sent to OpenAI only when privacyConsent is true. */
+                        /** @description Sent to the configured AI provider only when privacyConsent is true, then converted to validated filters for the published PostgreSQL catalog. */
                         prompt?: string;
                         /**
                          * @description Required to process a natural-language prompt.
@@ -125,7 +180,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Matching games. Candidates are always filtered by backend code. */
+                /** @description Matching published PostgreSQL games. The backend builds parameterized queries from validated filters. */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -158,7 +213,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description OpenAI is not configured for natural-language requests. */
+                /** @description The configured AI provider is not ready for natural-language requests. */
                 503: {
                     headers: {
                         [name: string]: unknown;
@@ -184,7 +239,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Ask a rules question; abstains when no licensed source documents are installed */
+        /** Ask a rules question using active, permitted rule documents */
         post: {
             parameters: {
                 query?: never;
@@ -197,11 +252,16 @@ export interface paths {
                     "application/json": {
                         gameId: string;
                         question: string;
+                        /**
+                         * @description Required before the question is sent to the configured AI provider.
+                         * @constant
+                         */
+                        privacyConsent: true;
                     };
                 };
             };
             responses: {
-                /** @description Grounded answer or an explicit abstention. */
+                /** @description Grounded answer with verified citations, or explicit abstention. */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -211,12 +271,609 @@ export interface paths {
                             found: boolean;
                             answer: string;
                             citations: components["schemas"]["Citation"][];
+                            reasonCode: ("no_active_rules" | "evidence_insufficient") | null;
                         };
                     };
                 };
                 400: components["responses"]["BadRequest"];
+                /** @description The game does not exist or is not published. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description The client exceeded the rules question rate limit. */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Retrieval or the answer provider failed or returned invalid data. */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description The configured AI provider is not ready or its quota is unavailable. */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assistant/query": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Query allowed catalog and active rules data using a natural-language request
+         * @description The configured AI provider produces a validated query plan; backend code builds parameterized SQL. Queries run in a read-only transaction as a restricted database role. Personal, authentication, feedback, consent, and evaluation tables are unavailable.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        question: string;
+                        /**
+                         * @description Required before sending the question to the configured AI provider.
+                         * @constant
+                         */
+                        privacyConsent: true;
+                    };
+                };
+            };
+            responses: {
+                /** @description A constrained read-only query result or an explicit unsupported request. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @constant */
+                            supported: true;
+                            /** @enum {string} */
+                            target: "games" | "mechanics" | "game_mechanics" | "rule_documents" | "rule_chunks";
+                            filters: {
+                                gameId?: string;
+                                gameName?: string;
+                                mechanicName?: string;
+                                searchText?: string;
+                                genre?: string;
+                                players?: number;
+                                maxDuration?: number;
+                            };
+                            limit: number;
+                            returnedCount: number;
+                            answer: string;
+                            items: {
+                                [key: string]: unknown;
+                            }[];
+                        } | {
+                            /** @constant */
+                            supported: false;
+                            reason: string;
+                        };
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+                /** @description The client exceeded the assistant query rate limit. */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description The provider returned an invalid query plan or could not process the request. */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description The configured AI provider is not ready. */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Register an account and start a session */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name?: string;
+                        /** Format: email */
+                        email: string;
+                        password: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Account created; session is set in an HttpOnly cookie. */
+                201: {
+                    headers: {
+                        "Set-Cookie"?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["User"];
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+                /** @description Email is already registered. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Too many registration attempts. */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Log in with email and password */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: email */
+                        email: string;
+                        password: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Session is set in an HttpOnly cookie. */
+                200: {
+                    headers: {
+                        "Set-Cookie"?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["User"];
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+                /** @description Email or password is incorrect. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Too many login attempts. */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke the current session
+         * @description Requires the configured frontend Origin and revokes the cookie-backed session.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Session revoked and cookie cleared. */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get the current account */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Current account and role. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["User"];
+                    };
+                };
+                /** @description Authentication is required. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/games": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the current user's game shelf */
+        get: {
+            parameters: {
+                query?: {
+                    status?: "played" | "owned" | "wishlist" | "disliked";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Shelf records owned by the current account. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UserGame"][];
+                    };
+                };
+                /** @description Authentication is required. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/games/{gameId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Save a game to the current user's shelf */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    gameId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UserGame"];
+                };
+            };
+            responses: {
+                /** @description Saved shelf record. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UserGame"];
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+                /** @description Authentication is required. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description The game does not exist or is not published. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** Remove a game from the current user's shelf */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    gameId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Shelf entry removed if present. */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["BadRequest"];
+                /** @description Authentication is required. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/merge-guest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Merge guest shelf records into the current account */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        games: components["schemas"]["UserGame"][];
+                    };
+                };
+            };
+            responses: {
+                /** @description The merged account shelf. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UserGame"][];
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+                /** @description Authentication is required. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Verify administrator access and list permissions */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The effective administrator role and capabilities. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            user: components["schemas"]["User"];
+                            permissions: ("manage_catalog" | "manage_rules" | "review_feedback" | "view_stats")[];
+                        };
+                    };
+                };
+                /** @description Authentication is required. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Administrator role is required. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -231,11 +888,11 @@ export interface components {
             id: string;
             name: string;
             minPlayers: number;
-            maxPlayers: number;
+            maxPlayers: number | null;
             /** @description Minimum play time in minutes. */
-            minPlayTime: number;
+            minPlayTime: number | null;
             /** @description Maximum play time in minutes. */
-            maxPlayTime: number;
+            maxPlayTime: number | null;
             weight: number;
             genres: string[];
             description: string;
@@ -248,10 +905,37 @@ export interface components {
             genres?: string[];
             maxWeight?: number;
         };
+        User: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: email */
+            email: string;
+            /** @enum {string} */
+            role: "user" | "admin";
+        };
+        UserGame: {
+            gameId: string;
+            played: boolean;
+            owned: boolean;
+            wishlist: boolean;
+            disliked: boolean;
+            rating: number | null;
+            notes: string;
+        };
         Citation: {
+            /** Format: uuid */
+            chunkId: string;
+            gameId: string;
             source: string;
+            /** Format: uri */
+            sourceUrl: string;
             section: string;
-            page?: number;
+            /** @description Markdown heading text for the cited numbered section. */
+            sectionTitle: string;
+            page: number | null;
+            snippet: string;
+            documentVersion: number;
         };
         Error: {
             error: {
