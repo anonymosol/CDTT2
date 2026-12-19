@@ -5,7 +5,7 @@ import { dbPool } from './db/pool';
 const app = createApp();
 
 const server = app.listen(env.PORT, () => {
-  console.log(`Backend đang chạy tại http://localhost:${env.PORT} (${env.NODE_ENV})`);
+  console.log('Backend đang chạy.');
 });
 
 function shutdown(signal: string) {
