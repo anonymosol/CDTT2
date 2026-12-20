@@ -33,9 +33,6 @@ function ShelfActions({ onError }: { onError: (error: unknown) => void }) {
       <button onClick={() => void update('dao-may', { wishlist: true }).catch(onError)}>
         Lưu thử
       </button>
-      <button onClick={() => void update('dao-may', emptyRecord('dao-may')).catch(onError)}>
-        Gỡ thử khỏi kệ
-      </button>
       {notice && <p>{notice}</p>}
       <Library />
     </>
@@ -128,7 +125,9 @@ it('removes a guest game from IndexedDB when its last shelf status is cleared', 
   );
 
   renderShelf();
-  await userEvent.click(await screen.findByRole('button', { name: 'Gỡ thử khỏi kệ' }));
+  const remove = await screen.findByRole('button', { name: 'Bỏ muốn thử Đảo Mây', pressed: true });
+  await waitFor(() => expect(remove).toBeEnabled());
+  await userEvent.click(remove);
 
   await waitFor(async () => expect(await guestStore.all()).toEqual([]));
   expect(await screen.findByText('Kệ game đang chờ chiếc hộp đầu tiên')).toBeVisible();
