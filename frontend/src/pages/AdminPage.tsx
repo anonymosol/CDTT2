@@ -3,6 +3,7 @@ import { api } from '../api/client';
 import type { FeedbackItem, FeedbackStatus, Game, QuestionStat } from '../api/types';
 
 type Tab = 'game' | 'rules' | 'queue' | 'stats';
+type RulesGameOption = Pick<Game, 'id' | 'name' | 'hasRules'>;
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'game', label: 'Nhập game' },
@@ -129,7 +130,7 @@ function UploadRulesForm({
   games,
   onUploaded,
 }: {
-  games: Game[];
+  games: RulesGameOption[];
   onUploaded: () => Promise<void>;
 }) {
   const [gameId, setGameId] = useState('');
@@ -321,7 +322,7 @@ function QuestionStats() {
 
 export default function AdminPage() {
   const [tab, setTab] = useState<Tab>('game');
-  const [games, setGames] = useState<Game[]>([]);
+  const [games, setGames] = useState<RulesGameOption[]>([]);
 
   const reloadGames = useCallback(() => {
     api
