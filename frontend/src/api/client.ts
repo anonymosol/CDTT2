@@ -62,14 +62,18 @@ export class ApiError extends Error {
 }
 
 type Result = { data?: unknown; error?: unknown; response: Response };
+
+function retryAfterSeconds(response: Response): number | undefined {
+  const header = response.headers.get('Retry-After');
+  return header && /^\d+$/.test(header) ? Number(header) : undefined;
+}
+
 function check<T>(result: Result, schema: z.ZodType<T>): T {
   if (!result.response.ok) {
     const flat = z
       .object({ message: z.string(), retryAfter: z.number().optional() })
       .safeParse(result.error);
     const nested = z.object({ error: z.object({ message: z.string() }) }).safeParse(result.error);
-    const retryHeader = result.response.headers.get('Retry-After');
-    const retrySeconds = retryHeader && /^\d+$/.test(retryHeader) ? Number(retryHeader) : undefined;
     const status = result.response.status;
     const message = nested.success
       ? nested.data.error.message
@@ -77,7 +81,7 @@ function check<T>(result: Result, schema: z.ZodType<T>): T {
     throw new ApiError(
       flat.success ? flat.data.message : status === 429 ? 'Đã đạt giới hạn yêu cầu.' : message,
       status,
-      (flat.success ? flat.data.retryAfter : undefined) ?? retrySeconds,
+      (flat.success ? flat.data.retryAfter : undefined) ?? retryAfterSeconds(result.response),
     );
   }
   const parsed = schema.safeParse(result.data);
@@ -108,6 +112,16 @@ const catalogResponseSchema = z.object({
   page: z.number().int().positive(),
   pageSize: z.number().int().positive(),
 });
+
+const rulesGameOptionsSchema = z.array(z.object({
+  id: z.string(),
+  name: z.string(),
+  hasRules: z.boolean(),
+}));
+const rulesCatalogResponseSchema = z.union([
+  rulesGameOptionsSchema,
+  catalogResponseSchema.extend({ items: rulesGameOptionsSchema }),
+]);
 
 async function liveCatalog(filters: Filters, signal?: AbortSignal) {
   const result = await publicClient.GET('/api/games', {
@@ -204,7 +218,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     } catch {
       // Keep the response body in the error when the server does not return JSON.
     }
-    throw new ApiError(message, res.status);
+    throw new ApiError(message, res.status, retryAfterSeconds(res));
   }
   return (await res.json()) as T;
 }
@@ -317,7 +331,24 @@ export const api = {
       z.array(userGameSchema),
     );
   },
-  listGames: () => request<RulesGame[]>('/games?source=rules'),
+  async listGames() {
+    const games: z.infer<typeof rulesGameOptionsSchema> = [];
+    for (let page = 1; ; page += 1) {
+      const result = await request<unknown>(`/games?source=rules&page=${page}`);
+      const parsed = rulesCatalogResponseSchema.safeParse(result);
+      if (!parsed.success) {
+        throw new ApiError('Danh sách game trả về chưa đúng định dạng.', 502);
+      }
+      const catalog = parsed.data;
+      if (Array.isArray(catalog)) return catalog;
+      if (catalog.page !== page) {
+        throw new ApiError('Danh sách game trả về sai trang.', 502);
+      }
+
+      games.push(...catalog.items);
+      if (catalog.items.length === 0 || page * catalog.pageSize >= catalog.total) return games;
+    }
+  },
   async rulesGameName(gameId: string): Promise<string | undefined> {
     const result = await request<unknown>('/games?source=rules');
     const parsed = z.union([

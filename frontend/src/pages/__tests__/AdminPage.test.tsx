@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import AdminPage from '../AdminPage';
@@ -26,7 +26,7 @@ describe('AdminPage — trang quản trị', () => {
     await user.click(screen.getByRole('tab', { name: 'Tải tài liệu luật' }));
     const gameSelect = await screen.findByLabelText('Game *');
     await screen.findByRole('option', { name: /backgammon/ });
-    expect(within(gameSelect).queryByRole('option', { name: /Đảo Mây/ })).not.toBeInTheDocument();
+    expect(within(gameSelect).queryByRole('option', { name: /Tiến Lên/ })).not.toBeInTheDocument();
 
     await user.selectOptions(gameSelect, 'backgammon');
     await user.type(
@@ -35,7 +35,9 @@ describe('AdminPage — trang quản trị', () => {
     );
     await user.click(screen.getByRole('button', { name: 'Nạp tài liệu' }));
     expect(await screen.findByText('Đã nạp 1 mục vào bộ luật của "backgammon".')).toBeInTheDocument();
-    expect(within(gameSelect).queryByRole('option', { name: /backgammon/ })).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(within(gameSelect).queryByRole('option', { name: /backgammon/ })).not.toBeInTheDocument(),
+    );
   });
 
   it('hàng đợi nhận feedback gửi từ trang hỏi đáp và xử lý được', async () => {

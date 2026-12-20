@@ -105,7 +105,10 @@ describe('Frontend against the live API contract', () => {
       }),
     );
 
-    await expect(api.recommend('4 người', [])).rejects.toThrow('đồng ý');
+    await expect(api.recommend('4 người', [])).rejects.toMatchObject({
+      status: 400,
+      message: expect.stringMatching(/đồng ý/i),
+    });
     expect(received).not.toHaveBeenCalled();
     const result = await api.recommend('4 người', ['excluded'], undefined, true);
     expect(result).toMatchObject({
@@ -115,7 +118,6 @@ describe('Frontend against the live API contract', () => {
     expect(received).toHaveBeenCalledExactlyOnceWith({
       prompt: '4 người',
       privacyConsent: true,
-      limit: 5,
     });
   });
 
@@ -143,6 +145,7 @@ describe('Frontend against the live API contract', () => {
     );
     await expect(api.recommend('4 người', [], undefined, true)).rejects.toMatchObject({
       status: 429,
+      message: 'Too many requests.',
       retryAfter: 30,
     });
   });
